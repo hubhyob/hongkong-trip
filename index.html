@@ -317,6 +317,10 @@
   #toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#1e2a22;color:#f8f4ea;font-size:15px;font-weight:500;padding:13px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:40;max-width:calc(100% - 40px);text-align:center}
   #toast.show{opacity:1;transform:translate(-50%,0)}
   .demo-bar{margin:12px 24px 0;padding:10px 14px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-size:13px;font-weight:600}
+  body.locked nav{display:none}
+  form .actions{padding:12px 20px 0}
+  .voucher{padding:4px 16px 0;display:flex;flex-direction:column;gap:10px}
+  .voucher img{width:100%;height:auto;border-radius:8px;box-shadow:0 0 0 1px var(--gray2);background:#fff}
 </style>
 </head>
 <body class="hk">
@@ -454,7 +458,9 @@ function makeDemoDb(){
   const reset = () => { db = seed(); save(); };
   return {from, reset, channel(){ const c = {on(){ return c; }, subscribe(){}}; return c; }};
 }
-const sb = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : makeDemoDb();
+const sb = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true, storageKey:"hk_trip_auth"}}) : makeDemoDb();
+const AUTH = configured;
+let authUser = null, loginMode = "in", loginMsg = "", loginBusy = false;
 
 /* ===== 유틸 ===== */
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -658,14 +664,16 @@ async function load(){
   clearTimeout(timer);
   if(s.error || p.error){ loadError = "데이터를 불러오지 못했어요: " + esc((s.error||p.error).message); render(); return; }
   loadError = "";
+  if(AUTH && !s.data){ loadError = "이 이메일은 아직 허용 목록에 없어요. Supabase에서 허용 이메일을 확인해 주세요."; render(); return; }
   if(s.data) settings = {...settings, ...s.data};
   places = p.data || [];
   bookings = bk.data || []; checklist = ck.data || [];
   render();
 }
 let reloadT;
+let subscribed = false;
 function subscribe(){
-  if(!sb) return;
+  if(!sb || subscribed) return; subscribed = true;
   const again = ()=>{clearTimeout(reloadT);reloadT=setTimeout(load,400);};
   sb.channel("trip").on("postgres_changes",{event:"*",schema:"public",table:"places"},again)
     .on("postgres_changes",{event:"*",schema:"public",table:"settings"},again)
@@ -817,16 +825,82 @@ async function updateBooking(id, patch){
 }
 async function deleteBooking(id){
   if(!(await ask("이 예약 기록을 삭제할까요?"))) return;
+  const b = bookings.find(x=>x.id===id);
   bookings = bookings.filter(x=>x.id!==id); render();
   await sb.from("bookings").delete().eq("id",id);
+  if(b && b.file_path && sb.storage) await sb.storage.from("vouchers").remove([b.file_path]);
 }
-function submitBooking(){
+/* 바우처 파일 (비공개 저장소) */
+async function uploadVoucher(file){
+  if(!file) return null;
+  if(!sb.storage){ toast("테스트 모드에서는 파일을 올릴 수 없어요"); return null; }
+  if(!/pdf|image\//.test(file.type)){ toast("PDF나 사진 파일만 올릴 수 있어요"); return null; }
+  if(file.size > 20*1024*1024){ toast("20MB보다 작은 파일만 올릴 수 있어요"); return null; }
+  const ext = (file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const path = `${authUser?authUser.id:"x"}/${Date.now()}.${ext}`;
+  toast("바우처를 올리는 중이에요…");
+  const {error} = await sb.storage.from("vouchers").upload(path, file, {contentType:file.type, upsert:false});
+  if(error){ toast("파일 올리기 실패: " + error.message); return null; }
+  return {file_path:path, file_name:file.name.slice(0,120), file_type:file.type};
+}
+async function submitBooking(){
   const title = document.getElementById("bTitle").value.trim();
   if(!title){ toast("이름을 적어주세요"); return; }
   const link = document.getElementById("bLink").value.trim();
+  const file = document.getElementById("bFile") ? document.getElementById("bFile").files[0] : null;
+  const row = {kind:document.getElementById("bKind").value, title, date:document.getElementById("bDate").value.trim()||null,
+    link: link.startsWith("https://")?link:null, status:document.getElementById("bStatus").value, memo:document.getElementById("bMemo").value.trim()||null};
   closeSheet();
-  addBooking({kind:document.getElementById("bKind").value, title, date:document.getElementById("bDate").value.trim()||null,
-    link: link.startsWith("https://")?link:null, status:document.getElementById("bStatus").value, memo:document.getElementById("bMemo").value.trim()||null});
+  if(file){ const f = await uploadVoucher(file); if(f) Object.assign(row, f, {status:"완료"}); }
+  await addBooking(row);
+}
+async function replaceVoucher(id, input){
+  const b = bookings.find(x=>x.id===id); const file = input.files[0]; if(!b || !file) return;
+  const f = await uploadVoucher(file); if(!f) return;
+  const old = b.file_path;
+  await updateBooking(id, {...f, status:"완료"});
+  if(old) await sb.storage.from("vouchers").remove([old]);
+  toast("바우처를 올렸어요");
+}
+let pdfLib = null;
+function loadPdfLib(){
+  if(pdfLib) return pdfLib;
+  pdfLib = new Promise((res, rej)=>{
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    sc.onload = ()=>{ window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; res(window.pdfjsLib); };
+    sc.onerror = ()=>{ pdfLib = null; rej(new Error("PDF 보기 도구를 못 불러왔어요")); };
+    document.head.appendChild(sc);
+  });
+  return pdfLib;
+}
+async function openVoucher(id){
+  const b = bookings.find(x=>x.id===id); if(!b || !b.file_path) return;
+  openSheet(()=>`<h3>${esc(b.title)}</h3><p class="sub">${esc(b.file_name||"바우처")}</p><div id="vBox" class="voucher"><div class="empty">바우처를 여는 중이에요…</div></div><div class="actions"><button class="btn gray" onclick="closeSheet()">닫기</button></div>`, false);
+  const {data, error} = await sb.storage.from("vouchers").createSignedUrl(b.file_path, 600);
+  const box = $("vBox"); if(!box) return;
+  if(error || !data){ box.innerHTML = `<div class="empty">바우처를 열 수 없어요</div>`; return; }
+  const url = data.signedUrl;
+  if((b.file_type||"").startsWith("image/")){
+    box.innerHTML = ""; const im = new Image(); im.src = url; im.alt = b.title; box.appendChild(im); return;
+  }
+  try{
+    const lib = await loadPdfLib();
+    const pdf = await lib.getDocument(url).promise;
+    box.innerHTML = "";
+    const n = Math.min(pdf.numPages, 15);
+    for(let i=1; i<=n; i++){
+      const page = await pdf.getPage(i);
+      const vp = page.getViewport({scale:2});
+      const cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+      await page.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise;
+      const im = new Image(); im.src = cv.toDataURL("image/jpeg", 0.9); im.alt = `${b.title} ${i}쪽`;
+      if(!$("vBox")) return; box.appendChild(im);
+    }
+    if(pdf.numPages > n) box.insertAdjacentHTML("beforeend", `<div class="note">앞 ${n}쪽만 보여줘요</div>`);
+  }catch(e){
+    box.innerHTML = `<div class="empty">미리보기를 못 만들었어요<br><a href="${esc(url)}" target="_blank" rel="noopener" style="color:var(--blue)">원본 PDF 열기</a></div>`;
+  }
 }
 async function toggleCheck(id){
   const c = checklist.find(x=>x.id===id); c.done = !c.done; render();
@@ -940,6 +1014,8 @@ function allTips(){ let n=0; for(let d=0; d<(settings.days||1); d++) n += advise
 function render(){
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===tab));
   const app = $("app");
+  document.body.classList.toggle("locked", AUTH && !authUser);
+  if(AUTH && !authUser){ app.innerHTML = viewLogin(); cta(""); return; }
   if(!me){ app.innerHTML = ""; cta(""); if(!sheetFn) askWho(); return; }
   if(planDay >= (settings.days||1)) planDay = 0;
   let html = loadError ? `<div class="err">${loadError}</div>` : "";
@@ -1005,7 +1081,8 @@ function viewHome(){
   <button class="item" onclick="openSheet(settingsSheet)"><span class="tx"><div class="t1" style="font-weight:500">두 사람 예산</div></span><span class="rt">${settings.budget?wonFull(settings.budget):"정하기"}</span><span class="chev"></span></button>
   ${settings.budget?`<div class="budget"><div class="bar"><i style="width:${Math.min(100,cost*RATE*2/settings.budget*100)}%"></i></div><div class="note" style="padding:8px 0 0">장소 비용만 두 사람 약 ${wonFull(cost*RATE*2)} · 예산의 ${Math.round(cost*RATE*2/settings.budget*100)}%</div></div>`:""}
   <button class="more" onclick="askWho()">${PEOPLE[other(me)]}(으)로 바꿔서 보기</button>
-  ${DEMO?`<button class="more" onclick="resetDemo()">테스트 데이터 처음으로 되돌리기</button>`:""}`;
+  ${DEMO?`<button class="more" onclick="resetDemo()">테스트 데이터 처음으로 되돌리기</button>`:""}
+  ${AUTH&&authUser?`<button class="more" onclick="logout()">로그아웃 <span style="font-weight:400">(${esc(authUser.email||"")})</span></button>`:""}`;
 }
 function goalsSheet(){
   const mine = settings["goals_"+me]||[];
@@ -1182,7 +1259,7 @@ function viewPrep(){
     html += `<button class="banner" onclick="openSheet(smartSheet)"><span class="spark">✦</span><span class="tx">비서가 챙긴 것 ${out.length+needRes.length}개<small>일정에 맞는 예약과 준비물이에요</small></span><span class="chev" style="border-color:var(--tram)"></span></button>`;
   }
   html += `<div class="sec-head" style="margin-top:8px"><h2>예약·바우처</h2><button class="text-btn" onclick="openSheet(bookingSheet,false)">추가</button></div>`;
-  html += bookings.length ? bookings.map(b=>`<button class="item" onclick="openSheet(()=>bookingDetail('${b.id}'))"><span class="ic" style="background:var(--gray);color:var(--ink3)">${KIND_ICON[b.kind]||"기"}</span><span class="tx"><div class="t1">${esc(b.title)}</div><div class="t2">${esc([b.kind,b.date,b.memo].filter(Boolean).join(" · "))}</div></span><span class="pill ${b.status==="완료"?"blue":"orange"}">${b.status==="완료"?"예약 완료":"예약 필요"}</span></button>`).join("")
+  html += bookings.length ? bookings.map(b=>`<button class="item" onclick="openSheet(()=>bookingDetail('${b.id}'))"><span class="ic" style="background:var(--gray);color:var(--ink3)">${KIND_ICON[b.kind]||"기"}</span><span class="tx"><div class="t1">${esc(b.title)}</div><div class="t2">${esc([b.kind,b.date,b.memo].filter(Boolean).join(" · "))}</div></span>${b.file_path?`<span class="pill" style="margin-right:4px">PDF</span>`:""}<span class="pill ${b.status==="완료"?"blue":"orange"}">${b.status==="완료"?"예약 완료":"예약 필요"}</span></button>`).join("")
     : `<div class="note" style="padding:4px 24px 12px">항공, 호텔, 티켓을 모아두면 여행 중에 바로 꺼내봐요</div>`;
   html += `<div class="divider"></div><div class="sec-head"><h2>준비물</h2><span>${done}/${checklist.length}</span></div>`;
   html += checklist.map(c=>`<button class="check ${c.done?"done":""}" onclick="toggleCheck('${c.id}')"><span class="box ${c.done?"on":""}">${c.done?"✓":""}</span><span class="tx">${esc(c.title)}</span></button>`).join("");
@@ -1206,12 +1283,15 @@ function bookingSheet(){
   <div class="field"><label>날짜·시간</label><input id="bDate" placeholder="예: 12/30 09:00"></div>
   <div class="field"><label>확인·바우처 링크</label><input id="bLink" placeholder="https://"></div>
   <div class="field"><label>메모 (예약번호 등)</label><input id="bMemo"></div>
+  ${DEMO?"":`<div class="field"><label>바우처 파일 (PDF·사진, 선택)</label><input id="bFile" type="file" accept="application/pdf,image/*"></div>`}
   <div class="actions"><button class="btn" onclick="submitBooking()">저장</button></div>`;
 }
 function bookingDetail(id){
   const b = bookings.find(x=>x.id===id); if(!b) return `<div class="empty">삭제된 예약이에요</div>`;
   return `<h3>${esc(b.title)}</h3><p class="sub">${esc([b.kind,b.date,b.memo].filter(Boolean).join(" · "))}</p>
-  ${b.link&&b.link.startsWith("https://")?`<a class="item" style="text-decoration:none;color:inherit" href="${esc(b.link)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">바우처·확인 링크 열기</div></span><span class="chev"></span></a>`:""}
+  ${b.file_path?`<button class="item" onclick="openVoucher('${b.id}')"><span class="ic" style="background:var(--blue-soft);color:var(--blue);font-size:12px">바우처</span><span class="tx"><div class="t1">바우처 보기</div><div class="t2">${esc(b.file_name||"")}</div></span><span class="chev"></span></button>`:""}
+  ${DEMO?"":`<label class="item" style="cursor:pointer"><span class="tx"><div class="t1">${b.file_path?"바우처 바꾸기":"바우처 파일 올리기"}</div><div class="t2">PDF나 사진, 20MB까지</div></span><span class="chev"></span><input type="file" accept="application/pdf,image/*" hidden onchange="replaceVoucher('${b.id}',this)"></label>`}
+  ${b.link&&b.link.startsWith("https://")?`<a class="item" style="text-decoration:none;color:inherit" href="${esc(b.link)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">확인 링크 열기</div></span><span class="chev"></span></a>`:""}
   <button class="toggle-row" onclick="updateBooking('${b.id}',{status:'${b.status==="완료"?"필요":"완료"}'})"><span>예약 완료</span><span class="sw ${b.status==="완료"?"on":""}"></span></button>
   <button class="item" onclick="closeSheet();deleteBooking('${b.id}')"><span class="tx"><div class="t1" style="color:var(--red)">삭제</div></span></button>`;
 }
@@ -1223,11 +1303,60 @@ function askWho(){
   <div class="actions"><button class="btn" onclick="setWho('a')">${PEOPLE.a}</button><button class="btn gray" onclick="setWho('b')">${PEOPLE.b}</button></div>`, false, !me);
 }
 function setWho(p){ me=p; try{localStorage.setItem("hk_me",p);}catch(e){} closeSheet(); render(); }
+/* ===== 로그인 (한 번 로그인하면 이 기기에서 계속 유지) ===== */
+function viewLogin(){
+  const up = loginMode==="up";
+  return `${HKT?`<div class="poster"><div class="ph"><span class="brush">香港</span><div class="ptx"><b>HONG KONG TRIP</b><span>${PEOPLE.a} & ${PEOPLE.b}</span></div><div class="hkmark"><b>HK</b><small>TRIP</small></div></div><div class="rule"></div><div class="tiles"></div></div>`:""}
+  <div class="top"><h1>${up?"처음이라면<br>가입해 주세요":"우리 여행에<br>들어가기"}</h1><div class="desc">${up?"가입 후 메일함의 확인 링크를 한 번 눌러주세요":"한 번 로그인하면 이 기기에서는 계속 로그인돼 있어요"}</div></div>
+  <form onsubmit="event.preventDefault();doLogin()">
+    <div class="field"><label for="lEmail">이메일</label><input id="lEmail" type="email" autocomplete="email" inputmode="email" required></div>
+    <div class="field"><label for="lPw">비밀번호${up?" (6자 이상)":""}</label><input id="lPw" type="password" autocomplete="${up?"new-password":"current-password"}" minlength="6" required></div>
+    ${loginMsg?`<div class="note" style="padding:8px 24px;color:var(--ink2);font-size:14px">${esc(loginMsg)}</div>`:""}
+    <div class="actions"><button class="btn" type="submit" ${loginBusy?"disabled":""}>${loginBusy?"잠시만요…":(up?"가입하기":"로그인")}</button></div>
+  </form>
+  <button class="more" style="text-align:center;width:100%" onclick="loginMode='${up?"in":"up"}';loginMsg='';render()">${up?"이미 가입했어요 · 로그인":"처음이에요 · 가입하기"}</button>`;
+}
+async function doLogin(){
+  const email = $("lEmail").value.trim(), pw = $("lPw").value;
+  if(!email || pw.length<6){ loginMsg = "이메일과 6자 이상 비밀번호를 적어주세요"; render(); return; }
+  loginBusy = true; loginMsg = ""; render();
+  if(loginMode==="up"){
+    const {error} = await sb.auth.signUp({email, password:pw, options:{emailRedirectTo: location.origin + location.pathname}});
+    loginBusy = false;
+    loginMsg = error ? "가입 실패: " + error.message : "확인 메일을 보냈어요. 메일함에서 링크를 누르면 바로 들어와져요.";
+    if(!error) loginMode = "in";
+    render(); return;
+  }
+  const {error} = await sb.auth.signInWithPassword({email, password:pw});
+  loginBusy = false;
+  if(error){
+    loginMsg = /confirm/i.test(error.message) ? "메일함의 확인 링크를 먼저 눌러주세요" : /invalid/i.test(error.message) ? "이메일이나 비밀번호가 맞지 않아요" : "로그인 실패: " + error.message;
+    render();
+  }
+}
+async function logout(){
+  if(!(await ask("로그아웃할까요? 다시 들어오려면 이메일과 비밀번호가 필요해요."))) return;
+  await sb.auth.signOut();
+}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.tab));
 
-render();
-load();
-subscribe();
+async function boot(){
+  if(!AUTH){ render(); load(); subscribe(); return; }
+  const {data} = await sb.auth.getSession();
+  authUser = data && data.session ? data.session.user : null;
+  sb.auth.onAuthStateChange((ev, session)=>{
+    const was = authUser ? authUser.id : null;
+    authUser = session ? session.user : null;
+    if((authUser?authUser.id:null) !== was){
+      if(authUser){ loadError = ""; load(); subscribe(); }
+      else { places = []; bookings = []; checklist = []; }
+      render();
+    }
+  });
+  render();
+  if(authUser){ load(); subscribe(); }
+}
+boot();
 </script>
 </body>
 </html>
