@@ -703,13 +703,55 @@ async function deletePlace(id){
   if(error) toast("삭제 실패: " + error.message);
 }
 const recRow = (r, extra) => ({name:r.name, area:r.area, goal:r.goal, price_hkd:r.price, lat:r.lat, lng:r.lng, memo:r.memo, rec_id:r.id, stay_min:r.stay, wait_min:r.wait, best:r.best, ...extra});
+/* 위치 찾기: ① 추천 목록 ② OpenStreetMap(홍콩·마카오 범위) ③ Photon 순서로 시도 */
+const HK_BOX = {w:113.80, s:22.10, e:114.45, n:22.58};
+const inHK = (lat,lng) => lat>=HK_BOX.s && lat<=HK_BOX.n && lng>=HK_BOX.w && lng<=HK_BOX.e;
 async function geocode(name){
+  const key = s => s.toLowerCase().replace(/[\s()·\-]/g,"");
+  const k = key(name);
+  const rec = RECS.find(r => { const rk = key(r.name), first = key(r.name.split(/[ (]/)[0]); return rk.includes(k) || (first.length>=2 && k.includes(first)); });
+  if(rec) return {lat:rec.lat, lng:rec.lng};
+  const tries = [name, name + " Hong Kong"];
+  for(const q of tries){
+    try{
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=ko,en&bounded=1&viewbox=${HK_BOX.w},${HK_BOX.n},${HK_BOX.e},${HK_BOX.s}&q=` + encodeURIComponent(q);
+      const j = await (await fetch(url)).json();
+      if(j && j.length && inHK(+j[0].lat, +j[0].lon)) return {lat:+j[0].lat, lng:+j[0].lon};
+    }catch(e){}
+  }
   try{
-    const res = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=hk,mo&q=" + encodeURIComponent(name));
-    const j = await res.json();
-    if(j.length) return {lat:+j[0].lat, lng:+j[0].lon};
+    const j = await (await fetch("https://photon.komoot.io/api/?limit=3&lat=22.30&lon=114.17&q=" + encodeURIComponent(name))).json();
+    const f = (j.features||[]).find(f => inHK(f.geometry.coordinates[1], f.geometry.coordinates[0]));
+    if(f) return {lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0]};
   }catch(e){}
   return null;
+}
+/* 검색이 실패하면 지도에서 직접 찍기 */
+let pickLL = null, pickMapObj = null;
+function pickLocation(id){
+  const p = places.find(x=>x.id===id); if(!p) return;
+  pickLL = p.lat!=null ? [p.lat,p.lng] : null;
+  openSheet(()=>`<h3>지도에서 위치 찍기</h3><p class="sub">${esc(p.name)} 위치를 지도에서 한 번 눌러주세요. 확대해서 정확히 찍을 수 있어요.</p><div id="pickMap" style="height:360px;margin:0 24px;border-radius:12px;overflow:hidden;background:var(--gray)"></div><div class="actions"><button class="btn" id="pickSave" ${pickLL?"":"disabled"} onclick="savePick('${id}')">이 위치로 저장</button></div>`, false);
+  setTimeout(()=>{
+    const el = $("pickMap"); if(!el || !window.L) return;
+    if(pickMapObj){ pickMapObj.remove(); pickMapObj = null; }
+    pickMapObj = L.map(el,{zoomControl:true}).setView(pickLL || (AREA_CENTERS[p.area]||[22.30,114.17]), pickLL?16:13);
+    L.tileLayer("https://{s}.basemap.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"© OpenStreetMap © CARTO"}).addTo(pickMapObj);
+    let mk = pickLL ? L.marker(pickLL,{icon:L.divIcon({className:"",html:`<div class="pin" style="background:var(--red)">●</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(pickMapObj) : null;
+    pickMapObj.on("click", e=>{
+      pickLL = [e.latlng.lat, e.latlng.lng];
+      if(mk) mk.setLatLng(pickLL); else mk = L.marker(pickLL,{icon:L.divIcon({className:"",html:`<div class="pin" style="background:var(--red)">●</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(pickMapObj);
+      const b = $("pickSave"); if(b) b.disabled = false;
+    });
+  }, 80);
+}
+async function savePick(id){
+  if(!pickLL) return;
+  const [lat,lng] = pickLL; const a = areaOf(lat,lng);
+  const p = places.find(x=>x.id===id);
+  closeSheet();
+  await updatePlace(id, {lat, lng, ...(p && (p.area==="기타"||!p.area) ? {area:a} : {})});
+  toast("위치를 저장했어요");
 }
 
 /* ===== 동선 ===== */
@@ -808,7 +850,10 @@ async function submitAdd(){
   row.area = areaSel!=="auto" ? areaSel : (g ? areaOf(g.lat,g.lng) : "기타");
   closeSheet();
   await addPlace(row);
-  if(!g) toast("지도에서 위치를 찾지 못했어요. 영어 이름으로 다시 던져두면 지도와 동선에 들어가요.");
+  if(!g){
+    const added = places.slice().reverse().find(x=>x.name===name);
+    if(added){ toast("이름으로 위치를 못 찾았어요. 지도에서 한 번 찍어주세요"); pickLocation(added.id); }
+  }
 }
 /* ===== 준비 (예약·바우처·준비물) ===== */
 const BOOK_KINDS = ["항공","호텔","티켓·투어","식당","교통","기타"];
@@ -1153,7 +1198,7 @@ function statusOf(p){
 const statusRank = p => ({"orange":0,"blue":1,"":2})[statusOf(p)[0]];
 function placeRow(p){
   const [c,t] = statusOf(p);
-  return `<button class="item" onclick="openSheet(()=>placeSheet('${p.id}'))">${icon(p.goal)}<span class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${esc(p.area||"")} · 나: ${VOTE_LABEL[p[voteKey(me)]]||"아직"}</div></span><span class="pill ${c}">${t}</span></button>`;
+  return `<button class="item" onclick="openSheet(()=>placeSheet('${p.id}'))">${icon(p.goal)}<span class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${esc(p.area||"")} · 나: ${VOTE_LABEL[p[voteKey(me)]]||"아직"}${p.lat==null?` · <span style="color:var(--red)">위치 없음</span>`:""}</div></span><span class="pill ${c}">${t}</span></button>`;
 }
 function placeSheet(id){
   const p = places.find(x=>x.id===id); if(!p) return `<div class="empty">삭제된 장소예요</div>`;
@@ -1166,6 +1211,7 @@ function placeSheet(id){
   <div style="height:12px"></div>
   ${split&&!p.alt_checked?`<button class="item" onclick="closeSheet();proposeAlts('${p.id}')"><span class="ic" style="background:var(--tram-soft);color:var(--tram)">✦</span><span class="tx"><div class="t1">비서에게 대안 받기</div><div class="t2">${mv&&ov&&mv!==ov?"의견이 갈렸어요":"대기가 길어요"} · 근처 비슷한 곳 2~3개를 투표에 올려요</div></span><span class="chev"></span></button>`:""}
   ${p.link&&p.link.startsWith("https://")?`<a class="item" style="text-decoration:none;color:inherit" href="${esc(p.link)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">링크 열기</div></span><span class="chev"></span></a>`:""}
+  <button class="item" onclick="pickLocation('${p.id}')"><span class="tx"><div class="t1">${p.lat!=null?"지도에서 위치 고치기":"지도에서 위치 정하기"}</div>${p.lat==null?`<div class="t2" style="color:var(--red)">아직 위치가 없어서 동선에 안 들어가요</div>`:""}</span><span class="chev"></span></button>
   <button class="item" onclick="closeSheet();deletePlace('${p.id}')"><span class="tx"><div class="t1" style="color:var(--red)">후보에서 삭제</div></span></button>`;
 }
 function addRec(id){ addPlace(recRow(RECS.find(x=>x.id===id), {[voteKey(me)]:"like"})); }
@@ -1237,6 +1283,7 @@ function stopSheet(id){
   <div class="chips">${Array.from({length:n},(_,k)=>`<button class="chip ${k===p.day?"on":""}" onclick="placeOnDay('${p.id}',${k})">${k+1}일차</button>`).join("")}</div>
   <button class="item" ${i===0?"disabled style='opacity:.35'":""} onclick="moveStop('${p.id}',-1)"><span class="tx"><div class="t1">순서 앞으로</div></span></button>
   <button class="item" ${i===list.length-1?"disabled style='opacity:.35'":""} onclick="moveStop('${p.id}',1)"><span class="tx"><div class="t1">순서 뒤로</div></span></button>
+  <button class="item" onclick="pickLocation('${p.id}')"><span class="tx"><div class="t1">${p.lat!=null?"지도에서 위치 고치기":"지도에서 위치 정하기"}</div></span><span class="chev"></span></button>
   <button class="item" onclick="openSheet(()=>timeSheet('${p.id}'),false)"><span class="tx"><div class="t1">머무는 시간 바꾸기</div><div class="t2">지금 ${x.wait?`대기 ${x.wait}분 · `:""}${dur(x.stay)}</div></span><span class="chev"></span></button>
   <a class="item" style="text-decoration:none;color:inherit" href="https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=transit" target="_blank" rel="noopener"><span class="tx"><div class="t1">구글맵 길찾기</div></span><span class="chev"></span></a>
   <button class="item" onclick="closeSheet();updatePlace('${p.id}',{day:null})"><span class="tx"><div class="t1" style="color:var(--red)">일정에서 빼기</div></span></button>`;
