@@ -425,7 +425,7 @@ let recFilter = "all";
 let showAdd = false;
 let loadError = "";
 let mapDay = "all";
-let bookings = [], checklist = [];
+let bookings = [], checklist = [], tips = [];
 let showBook = false;
 
 const configured = !SUPABASE_URL.startsWith("여기에");
@@ -663,19 +663,20 @@ async function runTip(d, i){
 async function load(){
   if(!sb){ render(); return; }
   const timer = setTimeout(()=>{ if(!places.length && !loadError){ loadError="연결이 느려요. 잠시 후 새로고침해 주세요."; render(); } }, 10000);
-  const [s, p, bk, ck] = await Promise.all([
+  const [s, p, bk, ck, tp] = await Promise.all([
     sb.from("settings").select("*").eq("id",1).maybeSingle(),
     sb.from("places").select("*").order("created_at"),
     sb.from("bookings").select("*").order("created_at"),
-    sb.from("checklist").select("*").order("created_at")
-  ]);
+    sb.from("checklist").select("*").order("created_at"),
+    sb.from("tips").select("*").order("created_at")
+  ]).catch(e=>[{error:e},{},{},{},{}]);
   clearTimeout(timer);
   if(s.error || p.error){ loadError = "데이터를 불러오지 못했어요: " + esc((s.error||p.error).message); render(); return; }
   loadError = "";
   if(AUTH && !s.data){ loadError = "이 이메일은 아직 허용 목록에 없어요. Supabase에서 허용 이메일을 확인해 주세요."; render(); return; }
   if(s.data) settings = {...settings, ...s.data};
   places = p.data || [];
-  bookings = bk.data || []; checklist = ck.data || [];
+  bookings = bk.data || []; checklist = ck.data || []; tips = (tp && tp.data) || [];
   render();
 }
 let reloadT;
@@ -686,7 +687,8 @@ function subscribe(){
   sb.channel("trip").on("postgres_changes",{event:"*",schema:"public",table:"places"},again)
     .on("postgres_changes",{event:"*",schema:"public",table:"settings"},again)
     .on("postgres_changes",{event:"*",schema:"public",table:"bookings"},again)
-    .on("postgres_changes",{event:"*",schema:"public",table:"checklist"},again).subscribe();
+    .on("postgres_changes",{event:"*",schema:"public",table:"checklist"},again)
+    .on("postgres_changes",{event:"*",schema:"public",table:"tips"},again).subscribe();
 }
 async function saveSettings(patch){
   Object.assign(settings, patch); render();
@@ -757,6 +759,7 @@ function pickLocation(id, hint){
     const el = $("pickMap"); if(!el || !window.L) return;
     if(pickMapObj){ pickMapObj.remove(); pickMapObj = null; }
     pickMapObj = L.map(el,{zoomControl:true}).setView(pickLL || (AREA_CENTERS[p.area]||[22.30,114.17]), pickLL?16:13);
+    setTimeout(()=>pickMapObj && pickMapObj.invalidateSize(), 350);
     L.tileLayer("https://{s}.basemap.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"© OpenStreetMap © CARTO"}).addTo(pickMapObj);
     let mk = pickLL ? L.marker(pickLL,{icon:L.divIcon({className:"",html:`<div class="pin" style="background:var(--red)">●</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(pickMapObj) : null;
     pickMapObj.on("click", e=>{
@@ -1210,7 +1213,7 @@ function viewCand(){
   } else {
     html += ok.length ? ok.map(placeRow).join("") : `<div class="empty">아직 둘 다 좋아요한 곳이 없어요</div>`;
   }
-  cta(`<button class="btn" onclick="openSheet(addSheet,false)">가고 싶은 곳 던져두기</button>`);
+  cta(`<button class="btn" onclick="openSheet(addSheet,false);setTimeout(()=>$('fName')&&$('fName').focus(),300)">가고 싶은 곳 검색해서 담기</button>`);
   return html;
 }
 function statusOf(p){
@@ -1242,25 +1245,95 @@ function placeSheet(id){
 }
 function addRec(id){ addPlace(recRow(RECS.find(x=>x.id===id), {[voteKey(me)]:"like"})); }
 function addSheet(){
-  return `<h3>가고 싶은 곳을<br>던져두세요</h3><p class="sub">이름이나 구글맵 링크만 있어도 비서가 위치와 지역을 찾아요</p>
-  <div class="field"><label>이름 또는 링크</label><input id="fName" placeholder="예: Kowloon Park"></div>
-  <div class="field"><label>참고 링크 (인스타, 블로그 등)</label><input id="fLink" placeholder="https://"></div>
-  <button class="more" onclick="this.style.display='none';$('fMore').style.display='block'">＋ 자세히 적기</button>
+  return `<h3>가고 싶은 곳을<br>검색해 보세요</h3><p class="sub">이름을 치고 검색하면 후보가 나와요. 맞는 곳을 눌러 등록하세요.</p>
+  <form onsubmit="event.preventDefault();searchPlaces()" style="display:flex;gap:8px;padding:8px 24px">
+    <input id="fName" placeholder="예: Urban Kitchen, 팀호완" style="flex:1;min-width:0;font-size:17px;padding:15px 16px;border:0;border-radius:12px;background:var(--gray);color:var(--ink);outline:none" enterkeyhint="search">
+    <button class="mini" type="submit" style="flex:none;padding:0 18px;font-size:15px">검색</button>
+  </form>
+  <div id="candBox"></div>
+  <div class="field"><label>참고 링크 (인스타, 블로그 등, 선택)</label><input id="fLink" placeholder="https://"></div>
+  <button class="more" onclick="this.style.display='none';$('fMore').style.display='block'">＋ 자세히 적기 (선택)</button>
   <div id="fMore" style="display:none">
     <div class="grid2">
-      <div class="field" style="padding-right:6px"><label>지역</label><select id="fArea"><option value="auto">자동</option>${AREAS.map(a=>`<option>${a}</option>`).join("")}</select></div>
-      <div class="field" style="padding-left:6px"><label>목표</label><select id="fGoal">${GOALS.map(g=>`<option>${g}</option>`).join("")}</select></div>
-      <div class="field" style="padding-right:6px"><label>머무는 시간(분)</label><input id="fStay" type="number" inputmode="numeric" value="60"></div>
+      <div class="field" style="padding-right:6px"><label>목표</label><select id="fGoal">${GOALS.map(g=>`<option>${g}</option>`).join("")}</select></div>
       <div class="field" style="padding-left:6px"><label>좋은 시간대</label><select id="fBest">${Object.keys(BEST).map(k=>`<option value="${k}" ${k==="아무때나"?"selected":""}>${BEST[k].label}</option>`).join("")}</select></div>
-      <div class="field" style="padding-right:6px"><label>영업시간</label><input id="fHours" placeholder="10:00-22:00"></div>
+      <div class="field" style="padding-right:6px"><label>머무는 시간(분)</label><input id="fStay" type="number" inputmode="numeric" value="60"></div>
       <div class="field" style="padding-left:6px"><label>1인 비용 (HK$)</label><input id="fPrice" type="number" inputmode="numeric" placeholder="0"></div>
+      <div class="field" style="padding-right:6px"><label>영업시간</label><input id="fHours" placeholder="10:00-22:00"></div>
+      <div class="field" style="padding-left:6px"><label>지역</label><select id="fArea"><option value="auto">자동</option>${AREAS.map(a=>`<option>${a}</option>`).join("")}</select></div>
     </div>
     <div class="field"><label>메모</label><input id="fMemo"></div>
     <button class="toggle-row" onclick="const c=$('fReserve');c.checked=!c.checked;this.querySelector('.sw').classList.toggle('on',c.checked)"><span>예약이 필요한 곳</span><span class="sw"></span><input type="checkbox" id="fReserve" hidden></button>
-  </div>
-  <div class="actions"><button class="btn" id="fSubmit" onclick="submitAdd()">던져두기</button></div>`;
+  </div>`;
 }
-
+/* 검색 후보: 추천 목록 + ArcGIS + OpenStreetMap, 홍콩·마카오 범위 안만 */
+let cands = [];
+async function findCandidates(name){
+  const out = [];
+  const key = s => s.toLowerCase().replace(/[\s()·\-']/g,"");
+  const k = key(name);
+  RECS.forEach(r=>{ const rk = key(r.name), ek = key(REC_EN[r.id]||""); if(k.length>=2 && (rk.includes(k) || ek.includes(k) || k.includes(rk))) out.push({title:r.name, addr:(REC_EN[r.id]||"")+" · 추천 목록", lat:r.lat, lng:r.lng, rec:r}); });
+  try{
+    const url = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=8&outFields=PlaceName,Place_addr,Type&location=114.17,22.30&searchExtent=${HK_BOX.w},${HK_BOX.s},${HK_BOX.e},${HK_BOX.n}&SingleLine=` + encodeURIComponent(name);
+    const j = await (await fetch(url)).json();
+    (j.candidates||[]).forEach(c=>{
+      if(!inHK(c.location.y, c.location.x) || c.score < 70) return;
+      const at = c.attributes||{};
+      out.push({title: at.PlaceName || c.address.split(",")[0], addr: [at.Type, at.Place_addr || c.address].filter(Boolean).join(" · "), lat:c.location.y, lng:c.location.x});
+    });
+  }catch(e){}
+  try{
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=ko,en&bounded=1&viewbox=${HK_BOX.w},${HK_BOX.n},${HK_BOX.e},${HK_BOX.s}&q=` + encodeURIComponent(name);
+    const j = await (await fetch(url)).json();
+    (j||[]).forEach(r=>{ if(inHK(+r.lat,+r.lon)) out.push({title:r.name || r.display_name.split(",")[0], addr:r.display_name.split(",").slice(1,4).join(",").trim(), lat:+r.lat, lng:+r.lon}); });
+  }catch(e){}
+  const uniq = [];
+  out.forEach(c=>{ if(!uniq.some(u=>key(u.title)===key(c.title) && (km(u,c)||0) < 0.15)) uniq.push(c); });
+  return uniq.slice(0,8);
+}
+async function searchPlaces(){
+  let name = $("fName").value.trim();
+  if(name.startsWith("https://")){ if(!$("fLink").value) $("fLink").value = name; name = nameFromLink(name) || ""; $("fName").value = name; }
+  if(!name){ toast("장소 이름을 적어주세요"); return; }
+  const box = $("candBox");
+  box.innerHTML = `<div class="note" style="padding:12px 24px">찾는 중이에요…</div>`;
+  cands = await findCandidates(name);
+  if(!$("candBox")) return;
+  const gq = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(name + " Hong Kong");
+  box.innerHTML = (cands.length ? `<div class="note" style="padding:8px 24px 0">후보 ${cands.length}곳 · 맞는 곳을 누르세요</div>` + cands.map((c,i)=>`
+    <div class="item" style="align-items:flex-start;padding-top:12px;padding-bottom:12px">
+      <span class="ic" style="background:var(--blue-soft);color:var(--blue);font-size:14px">${i+1}</span>
+      <span class="tx"><div class="t1" style="white-space:normal">${esc(c.title)}</div><div class="t2" style="white-space:normal">${esc(c.addr||"")} · ${esc(c.rec ? c.rec.area : areaOf(c.lat,c.lng))}</div>
+        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.title)}%20${c.lat},${c.lng}" target="_blank" rel="noopener" style="font-size:13px;font-weight:600;color:var(--blue);text-decoration:none">구글맵에서 확인 ↗</a></span>
+      <button class="mini" style="flex:none" onclick="registerPlace(${i})">이곳 등록</button>
+    </div>`).join("") : `<div class="note" style="padding:12px 24px">"${esc(name)}"을(를) 찾지 못했어요. 작은 가게는 검색에 안 나올 때가 많아요.</div>`)
+  + `<div style="padding:4px 24px 8px;display:flex;flex-direction:column;gap:4px">
+      <a href="${gq}" target="_blank" rel="noopener" style="font-size:14px;font-weight:600;color:var(--blue);text-decoration:none;padding:6px 0">구글맵에서 "${esc(name)}" 검색해 보기 ↗</a>
+      <button class="more" style="margin:0;padding:6px 0;text-align:left" onclick="registerPlace(-1)">목록에 없어요 · 지도에서 직접 찍기</button>
+      <button class="more" style="margin:0;padding:6px 0;text-align:left" onclick="registerPlace(-2)">위치 없이 이름만 등록</button>
+    </div>`;
+}
+async function registerPlace(i){
+  const name = $("fName").value.trim();
+  if(!name){ toast("장소 이름을 적어주세요"); return; }
+  const c = i>=0 ? cands[i] : null;
+  const val = id => $(id) ? $(id).value.trim() : "";
+  const link = val("fLink");
+  const areaSel = val("fArea") || "auto";
+  const row = c && c.rec ? recRow(c.rec, {[voteKey(me)]:"like"}) : {
+    name, goal: val("fGoal") || "체험·명소", price_hkd:+val("fPrice")||0, stay_min:+val("fStay")||60, wait_min:0,
+    best: val("fBest") || "아무때나", hours: val("fHours")||null, reserve: $("fReserve") ? $("fReserve").checked : false,
+    memo: val("fMemo"), [voteKey(me)]:"like"};
+  if(!c || !c.rec){ row.name = name; }
+  row.link = link.startsWith("https://") ? link : (row.link||null);
+  if(c){ row.lat = c.lat; row.lng = c.lng; }
+  row.area = areaSel!=="auto" ? areaSel : (c && c.rec ? c.rec.area : c ? areaOf(c.lat,c.lng) : (row.area||"기타"));
+  closeSheet();
+  await addPlace(row);
+  const added = places.slice().reverse().find(x=>x.name===row.name);
+  if(i===-1 && added) pickLocation(added.id);
+  else toast(c ? "등록했어요" : "이름만 등록했어요. 나중에 위치를 정할 수 있어요");
+}
 /* ===== 일정 ===== */
 function viewPlan(){
   const n = settings.days||1, d = planDay;
@@ -1335,6 +1408,9 @@ function viewPrep(){
   html += `<div class="sec-head" style="margin-top:8px"><h2>예약·바우처</h2><button class="text-btn" onclick="openSheet(bookingSheet,false)">추가</button></div>`;
   html += bookings.length ? bookings.map(b=>`<button class="item" onclick="openSheet(()=>bookingDetail('${b.id}'))"><span class="ic" style="background:var(--gray);color:var(--ink3)">${KIND_ICON[b.kind]||"기"}</span><span class="tx"><div class="t1">${esc(b.title)}</div><div class="t2">${esc([b.kind,b.date,b.memo].filter(Boolean).join(" · "))}</div></span>${b.file_path?`<span class="pill" style="margin-right:4px">PDF</span>`:""}<span class="pill ${b.status==="완료"?"blue":"orange"}">${b.status==="완료"?"예약 완료":"예약 필요"}</span></button>`).join("")
     : `<div class="note" style="padding:4px 24px 12px">항공, 호텔, 티켓을 모아두면 여행 중에 바로 꺼내봐요</div>`;
+  html += `<div class="divider"></div><div class="sec-head"><h2>여행 팁</h2><button class="text-btn" onclick="openSheet(tipSheet,false)">팁 적기</button></div>`;
+  html += tips.slice().reverse().map(t=>`<button class="item" style="align-items:flex-start" onclick="openSheet(()=>tipDetail('${t.id}'))"><span class="ic" style="background:var(--blue-soft);color:var(--blue);font-size:13px">${t.added_by?esc(PEOPLE[t.added_by]||"").slice(0,1):"팁"}</span><span class="tx"><div class="t1" style="white-space:normal">${esc(t.title)}</div>${t.body?`<div class="t2" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(t.body)}</div>`:""}</span></button>`).join("");
+  html += BASE_TIPS.map((t,i)=>`<button class="item" style="align-items:flex-start" onclick="openSheet(()=>baseTipDetail(${i}))"><span class="ic" style="background:var(--tram-soft);color:var(--tram);font-size:13px">✦</span><span class="tx"><div class="t1" style="white-space:normal">${esc(t.title)}</div><div class="t2" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(t.body)}</div></span></button>`).join("");
   html += `<div class="divider"></div><div class="sec-head"><h2>준비물</h2><span>${done}/${checklist.length}</span></div>`;
   html += checklist.map(c=>`<button class="check ${c.done?"done":""}" onclick="toggleCheck('${c.id}')"><span class="box ${c.done?"on":""}">${c.done?"✓":""}</span><span class="tx">${esc(c.title)}</span></button>`).join("");
   html += `<div class="field" style="display:flex;gap:8px"><input id="cNew" placeholder="준비물 추가" onkeydown="if(event.key==='Enter'){addCheck(this.value)}"><button class="mini" style="flex:none;padding:0 16px" onclick="addCheck($('cNew').value)">추가</button></div>`;
@@ -1371,6 +1447,43 @@ function bookingDetail(id){
 }
 
 async function resetDemo(){ if(!(await ask("테스트 데이터를 처음 상태로 되돌릴까요?"))) return; sb.reset(); await load(); toast("처음 상태로 되돌렸어요"); }
+/* ===== 여행 팁 ===== */
+const BASE_TIPS = [
+  {title:"숙소 위치보다 MTR역과의 거리", body:"홍콩은 작고 MTR이 촘촘해서 침사추이, 센트럴, 몽콕 어디에 묵어도 주요 관광지까지 대부분 30분 안이에요. 동네보다 MTR역에서 걸어서 5분 안쪽인지가 더 중요해요."},
+  {title:"교통 결제는 이렇게", body:"아이폰은 지갑 앱에 옥토퍼스 카드를 추가하면 MTR, 버스, 트램, 스타페리, 편의점까지 다 돼요. 갤럭시는 옥토퍼스 앱이 홍콩 번호가 있어야 해서, 공항이나 편의점에서 실물 투어리스트 옥토퍼스를 사는 게 편해요. MTR은 비자·마스터 컨택리스 카드로도 탭할 수 있어요(연한 파란 게이트)."},
+  {title:"공항철도도 카드 탭 가능", body:"공항철도(Airport Express)도 이제 컨택리스 카드로 탭해서 탈 수 있어요. 카드가 안 되면 옥토퍼스로 타면 돼요."},
+  {title:"마카오 갈 땐 여권", body:"홍콩↔마카오는 출입국 심사가 있어요. 당일치기여도 여권을 꼭 챙기세요."}
+];
+function tipSheet(){
+  return `<h3>팁 적기</h3><p class="sub">둘이 같이 보는 메모예요. 알게 된 걸 적어두세요.</p>
+  <div class="field"><label for="tTitle">제목</label><input id="tTitle" placeholder="예: 트램은 뒷문 승차"></div>
+  <div class="field"><label for="tBody">내용 (선택)</label><textarea id="tBody" rows="4" style="width:100%;font-family:inherit;font-size:16px;padding:14px 16px;border:0;border-radius:10px;background:var(--gray);color:var(--ink);outline:none;resize:vertical"></textarea></div>
+  <div class="actions"><button class="btn" onclick="saveTip()">저장</button></div>`;
+}
+async function saveTip(){
+  const title = $("tTitle").value.trim(), body = $("tBody").value.trim();
+  if(!title){ toast("제목을 적어주세요"); return; }
+  closeSheet();
+  const {data, error} = await sb.from("tips").insert({title, body:body||null, added_by:me}).select().single();
+  if(error){ toast("저장 실패: " + error.message); return; }
+  if(data && !tips.find(x=>x.id===data.id)) tips.push(data);
+  render(); toast("팁을 저장했어요");
+}
+function tipDetail(id){
+  const t = tips.find(x=>x.id===id); if(!t) return `<div class="empty">삭제된 팁이에요</div>`;
+  return `<h3>${esc(t.title)}</h3><p class="sub">${t.added_by?esc(PEOPLE[t.added_by]||"")+"님이 적은 팁":""}</p>
+  ${t.body?`<p style="margin:0 24px 12px;font-size:16px;line-height:1.6;white-space:pre-line">${esc(t.body)}</p>`:""}
+  <button class="item" onclick="closeSheet();deleteTip('${t.id}')"><span class="tx"><div class="t1" style="color:var(--red)">삭제</div></span></button>`;
+}
+function baseTipDetail(i){
+  const t = BASE_TIPS.at(i);
+  return `<h3>${esc(t.title)}</h3><p class="sub">비서 팁 · 출발 전에 한 번 더 확인해 주세요</p><p style="margin:0 24px 12px;font-size:16px;line-height:1.6">${esc(t.body)}</p><div class="actions"><button class="btn gray" onclick="closeSheet()">닫기</button></div>`;
+}
+async function deleteTip(id){
+  if(!(await ask("이 팁을 삭제할까요?"))) return;
+  tips = tips.filter(x=>x.id!==id); render();
+  await sb.from("tips").delete().eq("id",id);
+}
 /* ===== 누구세요 ===== */
 function askWho(){
   openSheet(()=>`<h3>누구로 들어갈까요?</h3><p class="sub">이 기기에서 한 번만 고르면 돼요. 투표가 이 이름으로 저장돼요.</p>
