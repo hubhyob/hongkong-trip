@@ -730,7 +730,8 @@ const recRow = (r, extra) => ({name:r.name, area:r.area, goal:r.goal, price_hkd:
 /* 위치 찾기: ① 추천 목록 ② ArcGIS ③ OpenStreetMap ④ Photon 순서로 시도 (홍콩·마카오 범위 안만) */
 const HK_BOX = {w:113.50, s:22.05, e:114.45, n:22.58};
 /* ===== 구글 장소 검색 (Places API New) ===== */
-let gOK = !!GOOGLE_KEY, gCols = true;
+let gOK = !!GOOGLE_KEY, gCols = true, gErr = "";
+const APP_VER = "12.23-2";
 const photoUrl = (name, w=480) => name && name!=="-" && GOOGLE_KEY ? `https://places.googleapis.com/v1/${name}/media?maxWidthPx=${w}&key=${GOOGLE_KEY}` : "";
 async function gSearch(q, n=6, near){
   if(!gOK) return null;
@@ -739,10 +740,11 @@ async function gSearch(q, n=6, near){
   else body.locationRestriction = {rectangle:{low:{latitude:HK_BOX.s, longitude:HK_BOX.w}, high:{latitude:HK_BOX.n, longitude:HK_BOX.e}}};
   try{
     const r = await fetch("https://places.googleapis.com/v1/places:searchText", {method:"POST", headers:{"Content-Type":"application/json","X-Goog-Api-Key":GOOGLE_KEY,"X-Goog-FieldMask":"places.id,places.displayName,places.formattedAddress,places.location,places.photos"}, body:JSON.stringify(body)});
-    if(!r.ok){ if(r.status===403||r.status===400) console.warn("google places", r.status, await r.text()); return null; }
+    if(!r.ok){ let m = ""; try{ const e = await r.json(); m = (e.error && (e.error.message || e.error.status)) || ""; }catch(_){} gErr = `${r.status} ${m}`.trim(); console.warn("google places", gErr); return null; }
+    gErr = "";
     const j = await r.json();
     return (j.places||[]).filter(x=>x.location).map(x=>({title:(x.displayName&&x.displayName.text)||q, addr:x.formattedAddress||"", lat:x.location.latitude, lng:x.location.longitude, gplace:x.id, photo:(x.photos&&x.photos[0]&&x.photos[0].name)||"-"}));
-  }catch(e){ console.warn("google places", e); return null; }
+  }catch(e){ gErr = "연결 막힘 (" + (e.message||e) + ")"; console.warn("google places", e); return null; }
 }
 /* 사진이 아직 없는 장소는 한 번만 구글에서 찾아서 저장해요 */
 const photoTried = new Set();
@@ -1291,7 +1293,7 @@ function placeSheet(id){
 }
 function addRec(id){ addPlace(recRow(RECS.find(x=>x.id===id), {[voteKey(me)]:"like"})); }
 function addSheet(){
-  return `<h3>가고 싶은 곳을<br>검색해 보세요</h3><p class="sub">이름을 치고 검색하면 후보가 나와요. 맞는 곳을 눌러 등록하세요.</p>
+  return `<h3>가고 싶은 곳을<br>검색해 보세요</h3><p class="sub">이름을 치고 검색하면 후보가 나와요. 맞는 곳을 눌러 등록하세요. <span style="opacity:.5">v${APP_VER}</span></p>
   <form onsubmit="event.preventDefault();searchPlaces()" style="display:flex;gap:8px;padding:8px 24px">
     <input id="fName" placeholder="예: Urban Kitchen, 팀호완" style="flex:1;min-width:0;font-size:17px;padding:15px 16px;border:0;border-radius:12px;background:var(--gray);color:var(--ink);outline:none" enterkeyhint="search">
     <button class="mini" type="submit" style="flex:none;padding:0 18px;font-size:15px">검색</button>
@@ -1351,7 +1353,8 @@ async function searchPlaces(){
   cands = await findCandidates(name);
   if(!$("candBox")) return;
   const gq = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(name + " Hong Kong");
-  box.innerHTML = (cands.length ? `<div class="note" style="padding:8px 24px 0">후보 ${cands.length}곳 · 맞는 곳을 누르세요</div>` + cands.map((c,i)=>`
+  const gNote = gErr ? `<div class="note" style="padding:8px 24px 0;color:var(--red)">구글 검색이 안 됐어요: ${esc(gErr)}</div>` : "";
+  box.innerHTML = gNote + (cands.length ? `<div class="note" style="padding:8px 24px 0">후보 ${cands.length}곳 · 맞는 곳을 누르세요</div>` + cands.map((c,i)=>`
     <div class="item" style="align-items:flex-start;padding-top:12px;padding-bottom:12px">
       ${photoUrl(c.photo,160) ? `<img class="thumb" src="${photoUrl(c.photo,160)}" alt="" loading="lazy" style="width:56px;height:56px">` : `<span class="ic" style="background:var(--blue-soft);color:var(--blue);font-size:14px">${i+1}</span>`}
       <span class="tx"><div class="t1" style="white-space:normal">${esc(c.title)}</div><div class="t2" style="white-space:normal">${esc(c.addr||"")} · ${esc(c.rec ? c.rec.area : areaOf(c.lat,c.lng))}</div>
