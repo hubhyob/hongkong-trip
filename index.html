@@ -345,8 +345,6 @@
 /* ===== 설정: Supabase 프로젝트 값 ===== */
 const SUPABASE_URL = "https://kpdrlyirmrihsutbvbzu.supabase.co";
 const SUPABASE_KEY = "sb_publishable_DEZAKXG9KOr69V046eYBQA_mRHwD2U3";
-/* 구글 장소 검색·사진 키: hubhyob.github.io 에서만 쓰이도록 잠가둔 키예요 */
-const GOOGLE_KEY = "AIzaSyBT-O7XG7Z_ATp9_O6g42s2HXtRh6yNdJQ";
 
 /* ===== 기본 데이터 ===== */
 const PEOPLE = { a: "효빈", b: "남편" };
@@ -682,7 +680,7 @@ async function load(){
   if(s.data) settings = {...settings, ...s.data};
   places = p.data || [];
   bookings = bk.data || []; checklist = ck.data || []; tips = (tp && tp.data) || [];
-  if(places.length && !places.some(x=>"photo" in x)) gCols = false;
+  if(places.length) ["photo","gplace","kind"].forEach(k=>{ if(!(k in places[0])) noCol.add(k); });
   render();
   fillPhotos();
 }
@@ -702,20 +700,20 @@ async function saveSettings(patch){
   const {error} = await sb.from("settings").update(patch).eq("id",1);
   if(error) toast("저장 실패: " + error.message);
 }
-const isColErr = e => e && /photo|gplace/.test(e.message||"") && /column|schema/i.test(e.message||"");
-function noG(o){ const c = {...o}; delete c.photo; delete c.gplace; return c; }
+function colErr(e){ const m = e && /'(\w+)' column/.exec(e.message||""); if(m && ["photo","gplace","kind"].includes(m[1])){ noCol.add(m[1]); return true; } return false; }
+function noG(o){ const c = {...o}; noCol.forEach(k=>delete c[k]); return c; }
 async function updatePlace(id, patch, quiet){
   const pl = places.find(x=>x.id===id); if(pl) Object.assign(pl, patch); render();
-  if(!gCols) patch = noG(patch);
+  patch = noG(patch);
   if(!Object.keys(patch).length) return;
   let {error} = await sb.from("places").update(patch).eq("id",id);
-  if(isColErr(error)){ gCols = false; patch = noG(patch); error = Object.keys(patch).length ? (await sb.from("places").update(patch).eq("id",id)).error : null; }
+  for(let t=0; t<3 && colErr(error); t++){ patch = noG(patch); error = Object.keys(patch).length ? (await sb.from("places").update(patch).eq("id",id)).error : null; }
   if(error && !quiet) toast("저장 실패: " + error.message);
 }
 async function addPlace(obj){
-  let row = {...obj, added_by: me}; if(!gCols) row = noG(row);
+  let row = noG({...obj, added_by: me});
   let {data, error} = await sb.from("places").insert(row).select().single();
-  if(isColErr(error)){ gCols = false; ({data, error} = await sb.from("places").insert(noG(row)).select().single()); }
+  for(let t=0; t<3 && colErr(error); t++){ ({data, error} = await sb.from("places").insert(noG(row)).select().single()); }
   if(error){ toast("저장 실패: " + error.message); return; }
   if(!places.find(x=>x.id===data.id)) places.push(data);
   render();
@@ -729,37 +727,83 @@ async function deletePlace(id){
 const recRow = (r, extra) => ({name:r.name, area:r.area, goal:r.goal, price_hkd:r.price, lat:r.lat, lng:r.lng, memo:r.memo, rec_id:r.id, stay_min:r.stay, wait_min:r.wait, best:r.best, ...extra});
 /* 위치 찾기: ① 추천 목록 ② ArcGIS ③ OpenStreetMap ④ Photon 순서로 시도 (홍콩·마카오 범위 안만) */
 const HK_BOX = {w:113.50, s:22.05, e:114.45, n:22.58};
+/* ===== 장소 종류: 구글 분류 → 우리 말 + 일정 짤 때 쓰는 목표 ===== */
+const KIND_MAP = [
+  [/dim_sum/, "딤섬", "딤섬"],
+  [/tea_house/, "찻집", "카페·여유"],
+  [/coffee_shop|^cafe$|cafe/, "카페", "카페·여유"],
+  [/bakery|dessert|ice_cream|confectioner|pastry|juice/, "디저트", "카페·여유"],
+  [/^bar$|_bar$|pub|night_club|wine|cocktail/, "바", "야경"],
+  [/observation_deck/, "전망대", "야경"],
+  [/amusement_park|theme_park|water_park/, "테마파크", "체험·명소"],
+  [/museum|art_gallery|cultural_center/, "박물관·미술관", "체험·명소"],
+  [/temple|church|place_of_worship|shrine|mosque/, "사원", "체험·명소"],
+  [/^park$|_park$|garden|hiking|beach/, "공원·자연", "체험·명소"],
+  [/market/, "시장", "로컬 시장"],
+  [/shopping_mall|department_store|store|shop|outlet/, "쇼핑", "쇼핑"],
+  [/restaurant|food|noodle|meal|diner|steak|seafood|barbecue/, "식당", "홍콩 로컬 음식"],
+  [/hotel|lodging|hostel|resort/, "숙소", "체험·명소"],
+  [/tourist_attraction|landmark|monument|historical|point_of_interest|ferry|tram|cable/, "관광지", "체험·명소"],
+];
+function kindOf(x){
+  const types = [x.primaryType, ...(x.types||[])].filter(Boolean);
+  for(const t of types) for(const [re, kind, goal] of KIND_MAP) if(re.test(t)) return {kind, goal};
+  const label = x.primaryTypeDisplayName && x.primaryTypeDisplayName.text;
+  return {kind: label || "관광지", goal: "체험·명소"};
+}
+const isMacau = p => p.area==="마카오" || (p.lat!=null && p.lng < 113.65 && p.lat < 22.23);
+/* 이름 밑 한 줄: 홍콩/마카오 · 동네 · 종류 · (가격 아는 경우만) */
+function metaLine(p, withPrice=true){
+  const mac = isMacau(p);
+  const region = `<span style="font-weight:700;color:${mac?"var(--red)":"var(--blue)"}">${mac?"마카오":"홍콩"}</span>`;
+  const bits = [region];
+  if(p.area && !["기타","마카오"].includes(p.area)) bits.push(esc(p.area));
+  bits.push(esc(p.kind || p.goal || ""));
+  if(withPrice){ const pr = pricePlace(p); if(pr!=="가격 미정") bits.push(pr); }
+  return bits.filter(Boolean).join(" · ");
+}
 /* ===== 구글 장소 검색 (Places API New) ===== */
-let gOK = !!GOOGLE_KEY, gCols = true, gErr = "";
-const APP_VER = "12.23-2";
-const photoUrl = (name, w=480) => name && name!=="-" && GOOGLE_KEY ? `https://places.googleapis.com/v1/${name}/media?maxWidthPx=${w}&key=${GOOGLE_KEY}` : "";
+let gOK = true, gErr = "";
+const noCol = new Set();   /* Supabase에 아직 없는 칸 */
+const gCols = () => !noCol.has("photo");
+const APP_VER = "12.23-4";
+/* 사진 주소: 서버가 돌려준 키 없는 주소만 써요 */
+const photoUrl = (u) => u && /^https:\/\//.test(u) ? u : "";
+/* 구글 검색은 Supabase 서버 함수(places)를 거쳐요. 구글 키는 서버에만 있어요 */
 async function gSearch(q, n=6, near){
-  if(!gOK) return null;
-  const body = {textQuery:q, languageCode:"ko", regionCode:"HK", maxResultCount:n};
-  if(near) body.locationBias = {circle:{center:{latitude:near.lat, longitude:near.lng}, radius:800}};
-  else body.locationRestriction = {rectangle:{low:{latitude:HK_BOX.s, longitude:HK_BOX.w}, high:{latitude:HK_BOX.n, longitude:HK_BOX.e}}};
+  if(!gOK || !AUTH || !authUser || !sb.functions) return null;
   try{
-    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {method:"POST", headers:{"Content-Type":"application/json","X-Goog-Api-Key":GOOGLE_KEY,"X-Goog-FieldMask":"places.id,places.displayName,places.formattedAddress,places.location,places.photos"}, body:JSON.stringify(body)});
-    if(!r.ok){ let m = ""; try{ const e = await r.json(); m = (e.error && (e.error.message || e.error.status)) || ""; }catch(_){} gErr = `${r.status} ${m}`.trim(); console.warn("google places", gErr); return null; }
+    const {data, error} = await sb.functions.invoke("places", {body:{q, n, near}});
+    if(error){
+      let m = error.message || "";
+      try{ const e = await error.context.json(); m = e.error || m; }catch(_){}
+      gErr = m; console.warn("places fn", m); return null;
+    }
     gErr = "";
-    const j = await r.json();
-    return (j.places||[]).filter(x=>x.location).map(x=>({title:(x.displayName&&x.displayName.text)||q, addr:x.formattedAddress||"", lat:x.location.latitude, lng:x.location.longitude, gplace:x.id, photo:(x.photos&&x.photos[0]&&x.photos[0].name)||"-"}));
-  }catch(e){ gErr = "연결 막힘 (" + (e.message||e) + ")"; console.warn("google places", e); return null; }
+    return (data.places||[]).map(x=>({title:x.name||q, addr:x.addr||"", lat:x.lat, lng:x.lng, gplace:x.id, photo:x.photo||"-",
+      ...kindOf({primaryType:x.primaryType, types:x.types, primaryTypeDisplayName:{text:x.typeLabel}})}));
+  }catch(e){ gErr = "연결 막힘 (" + (e.message||e) + ")"; return null; }
 }
 /* 사진이 아직 없는 장소는 한 번만 구글에서 찾아서 저장해요 */
 const photoTried = new Set();
 async function fillPhotos(){
-  if(!gOK || !gCols) return;
+  if(!gOK || !gCols()) return;
   for(const p of places){
-    if(p.photo || photoTried.has(p.id)) continue;
+    const needKind = !noCol.has("kind") && !p.kind;
+    const hasPhoto = p.photo && (p.photo==="-" || /^https:/.test(p.photo));
+    if((hasPhoto && !needKind) || photoTried.has(p.id)) continue;
     photoTried.add(p.id);
     const base = (p.rec_id && REC_EN[p.rec_id]) || p.name;
     const q = /hong ?kong|macau|macao|홍콩|마카오/i.test(base) ? base : `${base} ${p.area==="마카오"?"Macau":"Hong Kong"}`;
     const res = await gSearch(q, 1, p.lat!=null ? {lat:p.lat, lng:p.lng} : null);
     if(res===null) return;
     const g = res[0];
-    await updatePlace(p.id, g ? {photo:g.photo, gplace:g.gplace} : {photo:"-"}, true);
-    if(!gCols) return;
+    const patch = g ? {photo:g.photo, gplace:g.gplace, kind:p.rec_id ? null : g.kind} : {photo:hasPhoto ? p.photo : "-"};
+    if(patch.kind===null) delete patch.kind;
+    if(g && !p.rec_id && p.goal==="딤섬" && g.goal!=="딤섬") patch.goal = g.goal;
+    if(p.rec_id && needKind) patch.kind = p.goal;
+    await updatePlace(p.id, patch, true);
+    if(!gCols()) return;
   }
 }
 const inHK = (lat,lng) => lat>=HK_BOX.s && lat<=HK_BOX.n && lng>=HK_BOX.w && lng<=HK_BOX.e;
@@ -1238,9 +1282,9 @@ function viewCand(){
       const p = queue.at(0), ov = p[voteKey(other(me))];
       html += `<div class="vote-card">
         ${photoUrl(p.photo) ? `<img class="hero-photo" src="${photoUrl(p.photo)}" alt="${esc(p.name)} 사진" style="margin-bottom:14px">` : ""}
-        <div class="cat">${esc(p.area||"")} · ${esc(p.goal||"")}${p.alt_for?` · ${esc(p.alt_for)} 대안`:""}</div>
+        <div class="cat">${metaLine(p,false)}${p.alt_for?` · ${esc(p.alt_for)} 대안`:""}</div>
         <h3>${esc(p.name)}</h3>
-        <div class="facts"><span>${pricePlace(p)}</span>${p.wait_min?`<span>대기 약 ${p.wait_min}분</span>`:""}<span>${dur(p.stay_min||60)} 머무름</span>${p.reserve?`<span style="color:var(--red)">예약 필요</span>`:""}${ov?`<span style="color:var(--blue)">${PEOPLE[other(me)]}: ${VOTE_LABEL[ov]}</span>`:""}</div>
+        <div class="facts">${pricePlace(p)!=="가격 미정"?`<span>${pricePlace(p)}</span>`:""}${p.wait_min?`<span>대기 약 ${p.wait_min}분</span>`:""}<span>${dur(p.stay_min||60)} 머무름</span>${p.reserve?`<span style="color:var(--red)">예약 필요</span>`:""}${ov?`<span style="color:var(--blue)">${PEOPLE[other(me)]}: ${VOTE_LABEL[ov]}</span>`:""}</div>
         ${p.memo?`<p>${esc(p.memo)}</p>`:""}
         <div style="display:flex;gap:16px;flex-wrap:wrap"><a href="${gmapUrl(p)}" target="_blank" rel="noopener">구글맵에서 정보 보기 ↗</a>${p.link&&p.link.startsWith("https://")?`<a href="${esc(p.link)}" target="_blank" rel="noopener">올린 링크 열기 ↗</a>`:""}</div>
       </div>
@@ -1274,13 +1318,13 @@ function statusOf(p){
 const statusRank = p => ({"orange":0,"blue":1,"":2})[statusOf(p)[0]];
 function placeRow(p){
   const [c,t] = statusOf(p);
-  return `<button class="item" onclick="openSheet(()=>placeSheet('${p.id}'))">${photoUrl(p.photo,160) ? `<img class="thumb" src="${photoUrl(p.photo,160)}" alt="" loading="lazy">` : icon(p.goal)}<span class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${esc(p.area||"")} · 나: ${VOTE_LABEL[p[voteKey(me)]]||"아직"}${p.lat==null?` · <span style="color:var(--red)">위치 없음</span>`:""}</div></span><span class="pill ${c}">${t}</span></button>`;
+  return `<button class="item" onclick="openSheet(()=>placeSheet('${p.id}'))">${photoUrl(p.photo,160) ? `<img class="thumb" src="${photoUrl(p.photo,160)}" alt="" loading="lazy">` : icon(p.goal)}<span class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${metaLine(p,false)} · 나: ${VOTE_LABEL[p[voteKey(me)]]||"아직"}${p.lat==null?` · <span style="color:var(--red)">위치 없음</span>`:""}</div></span><span class="pill ${c}">${t}</span></button>`;
 }
 function placeSheet(id){
   const p = places.find(x=>x.id===id); if(!p) return `<div class="empty">삭제된 장소예요</div>`;
   const mv=p[voteKey(me)], ov=p[voteKey(other(me))];
   const split = (mv && ov && mv!==ov) || (p.wait_min||0)>=40;
-  return `${photoUrl(p.photo) ? `<div style="padding:0 24px 12px"><img class="hero-photo" src="${photoUrl(p.photo)}" alt="${esc(p.name)} 사진"><div class="photo-credit">사진: Google 지도</div></div>` : ""}<h3>${esc(p.name)}</h3><p class="sub">${esc(p.area||"")} · ${esc(p.goal||"")} · ${pricePlace(p)}${p.hours?` · 영업 ${esc(p.hours)}`:""}</p>
+  return `${photoUrl(p.photo) ? `<div style="padding:0 24px 12px"><img class="hero-photo" src="${photoUrl(p.photo)}" alt="${esc(p.name)} 사진"><div class="photo-credit">사진: Google 지도</div></div>` : ""}<h3>${esc(p.name)}</h3><p class="sub">${metaLine(p)}${p.hours?` · 영업 ${esc(p.hours)}`:""}</p>
   ${p.memo?`<p class="sub" style="color:var(--ink3)">${esc(p.memo)}</p>`:""}
   <div class="note" style="padding:4px 24px 0">내 투표 · ${PEOPLE[other(me)]}: ${ov?VOTE_LABEL[ov]:"아직 안 함"}</div>
   <div class="vote-btns">${["pass","maybe","like"].map(v=>`<button class="${mv===v?"like":""}" onclick="updatePlace('${p.id}',{${voteKey(me)}:'${v}'})">${VOTE_LABEL[v]}</button>`).join("")}</div>
@@ -1357,7 +1401,7 @@ async function searchPlaces(){
   box.innerHTML = gNote + (cands.length ? `<div class="note" style="padding:8px 24px 0">후보 ${cands.length}곳 · 맞는 곳을 누르세요</div>` + cands.map((c,i)=>`
     <div class="item" style="align-items:flex-start;padding-top:12px;padding-bottom:12px">
       ${photoUrl(c.photo,160) ? `<img class="thumb" src="${photoUrl(c.photo,160)}" alt="" loading="lazy" style="width:56px;height:56px">` : `<span class="ic" style="background:var(--blue-soft);color:var(--blue);font-size:14px">${i+1}</span>`}
-      <span class="tx"><div class="t1" style="white-space:normal">${esc(c.title)}</div><div class="t2" style="white-space:normal">${esc(c.addr||"")} · ${esc(c.rec ? c.rec.area : areaOf(c.lat,c.lng))}</div>
+      <span class="tx"><div class="t1" style="white-space:normal">${esc(c.title)}</div><div class="t2" style="white-space:normal">${metaLine({lat:c.lat,lng:c.lng,area:c.rec?c.rec.area:areaOf(c.lat,c.lng),kind:c.kind,goal:c.rec&&c.rec.goal}, false)}</div><div class="t2" style="white-space:normal;font-size:12px">${esc(c.addr||"")}</div>
         <a href="${c.gplace ? gmapUrl({name:c.title, gplace:c.gplace}) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.title)}%20${c.lat},${c.lng}`}" target="_blank" rel="noopener" style="font-size:13px;font-weight:600;color:var(--blue);text-decoration:none">구글맵에서 확인 ↗</a></span>
       <button class="mini" style="flex:none" onclick="registerPlace(${i})">이곳 등록</button>
     </div>`).join("") : `<div class="note" style="padding:12px 24px">"${esc(name)}"을(를) 찾지 못했어요. 작은 가게는 검색에 안 나올 때가 많아요.</div>`)
@@ -1381,6 +1425,7 @@ async function registerPlace(i){
   if(!c || !c.rec){ row.name = name; }
   row.link = link.startsWith("https://") ? link : (row.link||null);
   if(c){ row.lat = c.lat; row.lng = c.lng; if(c.photo){ row.photo = c.photo; row.gplace = c.gplace; } }
+  if(c && c.kind && !c.rec){ row.kind = c.kind; if(!$("fMore") || $("fMore").style.display==="none") row.goal = c.goal; }
   row.area = areaSel!=="auto" ? areaSel : (c && c.rec ? c.rec.area : c ? areaOf(c.lat,c.lng) : (row.area||"기타"));
   closeSheet();
   await addPlace(row);
@@ -1415,7 +1460,7 @@ function viewPlan(){
   }
   if(unassigned.length){
     html += `<div class="divider"></div><div class="sec-head"><h2>날짜를 안 정한 곳</h2><span>${unassigned.length}곳</span></div>`;
-    html += unassigned.map(p=>`<div class="item">${icon(p.goal)}<span class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${esc(p.area||"")}</div></span><button class="mini" onclick="placeOnDay('${p.id}',${d})">${d+1}일차에 넣기</button></div>`).join("");
+    html += unassigned.map(p=>`<div class="item">${icon(p.goal)}<span class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${metaLine(p,false)}</div></span><button class="mini" onclick="placeOnDay('${p.id}',${d})">${d+1}일차에 넣기</button></div>`).join("");
   }
   cta(unassigned.length>=3 ? `<button class="btn" onclick="autoPlan()">비서에게 일정 맡기기</button>` : "");
   if(isWide()) html = `<div class="plan-grid"><div class="plan-left">${html}</div><div class="plan-right"><div id="mapWrap"><div id="mapSlot"></div></div></div></div>`;
