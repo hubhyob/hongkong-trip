@@ -766,14 +766,14 @@ function metaLine(p, withPrice=true){
 let gOK = true, gErr = "";
 const noCol = new Set();   /* Supabase에 아직 없는 칸 */
 const gCols = () => !noCol.has("photo");
-const APP_VER = "12.23-4";
+const APP_VER = "12.23-5";
 /* 사진 주소: 서버가 돌려준 키 없는 주소만 써요 */
 const photoUrl = (u) => u && /^https:\/\//.test(u) ? u : "";
 /* 구글 검색은 Supabase 서버 함수(places)를 거쳐요. 구글 키는 서버에만 있어요 */
 async function gSearch(q, n=6, near){
   if(!gOK || !AUTH || !authUser || !sb.functions) return null;
   try{
-    const {data, error} = await sb.functions.invoke("places", {body:{q, n, near}});
+    const {data, error} = await sb.functions.invoke("Places", {body:{q, n, near}});
     if(error){
       let m = error.message || "";
       try{ const e = await error.context.json(); m = e.error || m; }catch(_){}
