@@ -467,6 +467,8 @@
   .vmap.big{height:360px}
   .vmap #mapSlot,.vmap #map{position:absolute;inset:0;height:100%!important;border-radius:0!important;box-shadow:none!important}
   .vmap .big-btn{position:absolute;right:12px;top:12px;z-index:500;height:32px;padding:0 12px;border-radius:16px;background:rgba(251,247,238,.95);font-size:13px;font-weight:600;color:var(--vg);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+  .vmap .loc-btn{position:absolute;left:12px;bottom:12px;z-index:500;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:rgba(251,247,238,.96);font-size:12.5px;font-weight:700;color:var(--vr);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  .vmap .loc-btn .dot{width:6px;height:6px;border-radius:50%;background:var(--vr)}
   .vtl .st{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;color:inherit;transition:opacity .2s}
   .vtl .tm{flex:none;width:52px;font-family:Oswald,Pretendard,sans-serif;font-weight:500;font-size:19px;line-height:24px;letter-spacing:.01em;color:var(--vg)}
   .vtl .no{flex:none;width:24px;height:24px;border-radius:50%;background:var(--vg);color:#f8f4ea;font-family:Oswald,Pretendard,sans-serif;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center}
@@ -992,7 +994,7 @@ function metaLine(p, withPrice=true){
 let gOK = true, gErr = "";
 const noCol = new Set();   /* Supabase에 아직 없는 칸 */
 const gCols = () => !noCol.has("photo");
-const APP_VER = "12.24-6";
+const APP_VER = "12.24-8";
 /* 사진 주소: 서버가 돌려준 키 없는 주소만 써요 */
 const photoUrl = (u) => u && /^https:\/\//.test(u) ? u : "";
 /* 구글 검색은 Supabase 서버 함수(places)를 거쳐요. 구글 키는 서버에만 있어요 */
@@ -1633,9 +1635,26 @@ async function loadRecPhotos(list){
       if(res===null) break;
       recPh[r.id] = (res[0] && photoUrl(res[0].photo)) || "-";
       try{ localStorage.setItem(REC_PH_KEY, JSON.stringify(recPh)); }catch(e){}
-      if(tab==="cand" && !sheetFn) render();
+      applyRecPhoto(r.id);
     }
   } finally { recPhRun = false; }
+}
+/* 받은 사진은 화면 전체를 다시 그리지 않고 그 자리에만 끼워 넣어요 (깜빡임 방지) */
+function applyRecPhoto(id){
+  const u = recPh[id]; if(!u || u==="-") return;
+  document.querySelectorAll(`[data-recph="${id}"]`).forEach(el=>{
+    if(el.querySelector("img")) return;
+    const im = new Image(); im.alt = ""; im.decoding = "async"; im.onerror = () => recPhFail(id, im); im.src = u;
+    el.insertBefore(im, el.querySelector(".add"));
+  });
+  document.querySelectorAll(`[data-recph-box="${id}"]`).forEach(el=>{
+    const im = new Image(); im.className = "vthumb"; im.alt = ""; im.decoding = "async"; im.onerror = () => recPhFail(id, im); im.src = u;
+    el.replaceWith(im);
+  });
+}
+function recPhFail(id, el){
+  recPh[id] = "-"; try{ localStorage.setItem(REC_PH_KEY, JSON.stringify(recPh)); }catch(e){}
+  if(el && el.remove) el.remove();
 }
 /* ===== 장소 ===== */
 let recGoal = "all";
@@ -1679,7 +1698,7 @@ function viewCand(){
     setTimeout(()=>loadRecPhotos(recs), 0);
     html += `<section>${vSec("우리 목표 맞춤 추천",`<button class="r" onclick="cSeg='recs';render();window.scrollTo(0,0)">더보기 ›</button>`)}
       <div class="vchips" style="margin-bottom:12px"><button class="vchip ${recGoal==="all"?"on":""}" onclick="recGoal='all';render()">전체</button>${chips.map(g=>`<button class="vchip ${recGoal===g?"on":""}" onclick="recGoal='${g}';render()">${g}</button>`).join("")}</div>
-      ${recs.length?`<div class="vrecs">${recs.map(r=>{ const fg = HK_FG[r.goal]||"#16503a"; const pic = recPhoto(r); return `<div class="vrec"><div class="im" style="background:${fg}1c;color:${fg}">${(GOAL_ICON[r.goal]||["·"])[0]}${pic?`<img src="${pic}" alt="${esc(r.name)} 사진" loading="lazy" onerror="this.remove()">`:""}<button class="add" onclick="addRec('${r.id}')" aria-label="${esc(r.name)} 투표에 담기">+</button></div><a href="${gmapUrl({...r, rec_id:r.id})}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><div class="n">${esc(r.name)}</div><div class="mm">${esc(r.area)} · ${esc(r.goal)} · ${priceText(r.price)}</div></a></div>`; }).join("")}</div>`
+      ${recs.length?`<div class="vrecs">${recs.map(r=>{ const fg = HK_FG[r.goal]||"#16503a"; const pic = recPhoto(r); return `<div class="vrec"><div class="im" data-recph="${r.id}" style="background:${fg}1c;color:${fg}">${(GOAL_ICON[r.goal]||["·"])[0]}${pic?`<img src="${pic}" alt="${esc(r.name)} 사진" decoding="async" onerror="recPhFail('${r.id}',this)">`:""}<button class="add" onclick="addRec('${r.id}')" aria-label="${esc(r.name)} 투표에 담기">+</button></div><a href="${gmapUrl({...r, rec_id:r.id})}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><div class="n">${esc(r.name)}</div><div class="mm">${esc(r.area)} · ${esc(r.goal)} · ${priceText(r.price)}</div></a></div>`; }).join("")}</div>`
         : `<div class="vnote">이 목표의 추천은 모두 담았어요</div>`}
     </section>`;
     html += `<section>${vSec(`일정 후보 <span style="color:var(--vg)">${ok.length}</span>`, ok.length>3?`<button class="r" onclick="cSeg='done';render();window.scrollTo(0,0)">전체보기 ›</button>`:"")}
@@ -1694,7 +1713,7 @@ function viewCand(){
     const used = new Set(places.map(p=>p.rec_id).filter(Boolean));
     const list = RECS.slice().sort((x,y)=>goalRank(x.goal)-goalRank(y.goal));
     setTimeout(()=>loadRecPhotos(list), 0);
-    html += `</div><section>${vSec("추천 장소", `<span class="r">${list.length}곳</span>`, "가격(1인)과 대기 시간은 대략값이에요")}<div class="vlist">${list.map(r=>`<div class="vrow" style="min-height:64px">${recPhoto(r)?`<img class="vthumb" src="${recPhoto(r)}" alt="" loading="lazy">`:`<span class="vibox" style="background:${(HK_FG[r.goal]||"#16503a")}1c;color:${HK_FG[r.goal]||"#16503a"}">${(GOAL_ICON[r.goal]||["·"])[0]}</span>`}<a class="tx" style="color:inherit;text-decoration:none" href="${gmapUrl({...r, rec_id:r.id})}" target="_blank" rel="noopener"><span class="t1">${esc(r.name)} <span style="font-size:12px;color:var(--vm);font-weight:500">↗</span></span><span class="t2">${esc(r.area)} · ${esc(r.goal)} · ${priceText(r.price)}${r.wait?` · 대기 ${r.wait}분`:""}</span></a>${used.has(r.id)?`<span class="vtag">담김</span>`:`<button class="vmini" onclick="addRec('${r.id}')">담기</button>`}</div>`).join("")}</div></section>`;
+    html += `</div><section>${vSec("추천 장소", `<span class="r">${list.length}곳</span>`, "가격(1인)과 대기 시간은 대략값이에요")}<div class="vlist">${list.map(r=>`<div class="vrow" style="min-height:64px">${recPhoto(r)?`<img class="vthumb" src="${recPhoto(r)}" alt="" decoding="async" onerror="recPhFail('${r.id}',this)">`:`<span class="vibox" data-recph-box="${r.id}" style="background:${(HK_FG[r.goal]||"#16503a")}1c;color:${HK_FG[r.goal]||"#16503a"}">${(GOAL_ICON[r.goal]||["·"])[0]}</span>`}<a class="tx" style="color:inherit;text-decoration:none" href="${gmapUrl({...r, rec_id:r.id})}" target="_blank" rel="noopener"><span class="t1">${esc(r.name)} <span style="font-size:12px;color:var(--vm);font-weight:500">↗</span></span><span class="t2">${esc(r.area)} · ${esc(r.goal)} · ${priceText(r.price)}${r.wait?` · 대기 ${r.wait}분`:""}</span></a>${used.has(r.id)?`<span class="vtag">담김</span>`:`<button class="vmini" onclick="addRec('${r.id}')">담기</button>`}</div>`).join("")}</div></section>`;
   }
   html += `</div></div>`;
   cta("");
@@ -1713,10 +1732,11 @@ function viewPlan(){
   const counts = {"맛집":0,"카페":0,"관광지":0}; list.forEach(p=>{ const c = catOf(p); if(c in counts) counts[c]++; });
   if(planCat!=="전체" && !counts[planCat]) planCat = "전체";
   const dim = p => planCat!=="전체" && catOf(p)!==planCat;
+  const noLoc = list.filter(p=>p.lat==null);
   let html = `<div class="v">${vHead("일정","더 스마트한 여행 동선",IMG_PLAN,"지도 일러스트")}<div class="vflow"><div class="vgrp">
     <div class="vdays">${Array.from({length:n},(_,k)=>`<button class="vday ${k===d?"on":""}" onclick="setPlanDay(${k})"><b>${k+1}일차</b>${settings.start_date?`<span>${dayDot(k)}</span>`:""}</button>`).join("")}</div>
     <div class="vgrp12">
-      <div class="vmap ${mapBig?"big":""}"><div id="mapSlot"></div><button class="big-btn" onclick="mapBig=!mapBig;render()">${mapBig?"작게 보기":"크게 보기"}</button></div>`;
+      <div class="vmap ${mapBig?"big":""}"><div id="mapSlot"></div><button class="big-btn" onclick="mapBig=!mapBig;render()">${mapBig?"작게 보기":"크게 보기"}</button>${noLoc.length?`<button class="loc-btn" onclick="pickLocation('${noLoc.at(0).id}')"><span class="dot"></span>위치 없는 곳 ${noLoc.length}곳 · 지도에서 정하기 ›</button>`:""}</div>`;
   if(hol || tips.length){
     const first = hol ? hol.split(/(?<=[요다]\.)\s/)[0] : tips.at(0).text;
     html += `<button class="valert warn" onclick="openSheet(tipsSheet)"><svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true" style="flex:none"><circle cx="13" cy="13" r="12" fill="#c7362c"/><path d="M13 7 V14.5" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="13" cy="19" r="1.6" fill="#fff"/></svg><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="font-weight:700">${esc(first)}</b></span><span style="flex:none;font-weight:700">${tips.length?`제안 ${tips.length}개 ›`:"›"}</span></button>`;
