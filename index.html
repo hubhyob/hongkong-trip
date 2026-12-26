@@ -193,6 +193,18 @@
   .vfill-r .tx{flex:1;min-width:0}
   .vfill-r b{display:block;font-size:14.5px;font-weight:700;line-height:20px}
   .vfill-r small{display:block;font-size:12px;color:var(--vm);line-height:17px}
+  .vwrap{flex-wrap:wrap;margin-right:0;padding-right:0;overflow:visible}
+  .vwrap .vchip small{font-size:11px;line-height:1;opacity:.7}
+  .vdish-start{padding:20px 16px}
+  .vdish-start b{display:block;font-size:16.5px;font-weight:700;letter-spacing:-.03em}
+  .vdish-start small{display:block;margin:4px 0 14px;font-size:13px;color:var(--vm);line-height:19px}
+  .vlink-b{flex:none;height:34px;padding:0 14px;border-radius:17px;background:var(--vg);color:#faf5ea;font-size:13.5px;font-weight:600}
+  .vdot{flex:none;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;border:1.5px dashed #cfc6ae;color:transparent}
+  .vdot.ok,.vdot.ate{border:0;background:var(--vg);color:#faf5ea}
+  .vdot.pick{border:1.5px solid var(--vr)}
+  .vdot.warn{border:0;background:var(--vr)}
+  .vdish.ate .t1{color:var(--vm);text-decoration:line-through}
+  .dtag{color:var(--vg);font-weight:600}
   .pick-msg{position:absolute;left:10px;right:10px;bottom:10px;z-index:900;padding:10px 12px;border-radius:10px;background:rgba(31,42,36,.86);color:#faf5ea;font-size:12.5px;line-height:18px;pointer-events:none}
   .vaddsh .vsheet-h{margin-bottom:16px}
   .vaddsh .vsheet-h span{color:var(--vg);font-weight:600}
@@ -483,9 +495,9 @@
   .vseal span{position:relative}
   /* 장소 */
   .vsearch{display:flex;align-items:center;gap:8px;height:48px;border-radius:14px;background:#ede7da;padding:0 16px;width:100%;font-size:15px;color:var(--vm)}
-  .vtabs{display:flex;gap:24px;height:40px;border-bottom:1px solid #e2dccd;overflow-x:auto;scrollbar-width:none}
+  .vtabs{display:flex;gap:14px;height:40px;border-bottom:1px solid #e2dccd;overflow-x:auto;scrollbar-width:none}
   .vtabs::-webkit-scrollbar{display:none}
-  .vtabs button{flex:none;position:relative;height:40px;display:flex;align-items:center;font-size:15px;font-weight:500;color:var(--vm)}
+  .vtabs button{flex:none;position:relative;height:40px;display:flex;align-items:center;font-size:14.5px;font-weight:500;color:var(--vm)}
   .vtabs button.on{font-weight:700;color:var(--vg)}
   .vtabs button.on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--vg)}
   .vtabs b{margin-left:4px;font-weight:600}
@@ -1002,7 +1014,7 @@ async function saveSettings(patch){
   const {error} = await sb.from("settings").update(patch).eq("id",1);
   if(error) toast("저장 실패: " + error.message);
 }
-function colErr(e){ const m = e && /'(\w+)' column/.exec(e.message||""); if(m && ["photo","gplace","kind","day_by","move_note","tip"].includes(m[1])){ noCol.add(m[1]); return true; } return false; }
+function colErr(e){ const m = e && /'(\w+)' column/.exec(e.message||""); if(m && ["photo","gplace","kind","day_by","move_note","tip","dish"].includes(m[1])){ noCol.add(m[1]); return true; } return false; }
 function noG(o){ const c = {...o}; noCol.forEach(k=>delete c[k]); return c; }
 async function updatePlace(id, patch, quiet){
   const pl = places.find(x=>x.id===id);
@@ -1015,6 +1027,7 @@ async function updatePlace(id, patch, quiet){
     else if(pl.move_note && pl.move_note.for===me) patch = {...patch, move_note:null};
     if(patch.day!=null) patch = {...patch, day_by:me};
   }
+  if(pl && pl.dish && "day" in patch && patch.day!=null && !quiet){ const dup = dishPicked(pl.dish).find(q=>q.id!==pl.id); if(dup) setTimeout(()=>toast(`${eun(pl.dish)} 이미 ${dup.day+1}일차 ${dup.name}에 있어요`), 900); }
   if(pl) Object.assign(pl, patch); render();
   patch = noG(patch);
   if(!Object.keys(patch).length) return;
@@ -1109,9 +1122,112 @@ async function saveNote(id, back){
   if(tip && noCol.has("tip")) toast("팁을 저장할 칸이 아직 없어요. Supabase에 칸을 하나 추가해야 해요");
   else toast("저장했어요");
 }
+/* ===== 먹킷리스트 ===== */
+const DISH_SUGG = [
+  {n:"완탕면", q:"wonton noodle"}, {n:"딤섬", q:"dim sum"}, {n:"거위구이", q:"roast goose"},
+  {n:"에그타르트", q:"egg tart"}, {n:"파인애플번", q:"pineapple bun bolo bao"}, {n:"밀크티", q:"hong kong milk tea"},
+  {n:"프렌치토스트", q:"hong kong french toast cha chaan teng"}, {n:"소고기 국수", q:"beef brisket noodles"},
+  {n:"클레이팟 라이스", q:"claypot rice"}, {n:"에그와플", q:"egg waffle"}, {n:"망고 디저트", q:"mango pomelo sago dessert"},
+  {n:"포르투갈 에그타르트", q:"portuguese egg tart", mac:true}, {n:"주빠빠오", q:"pork chop bun", mac:true}
+];
+const eun = w => { const c = w.charCodeAt(w.length-1) - 0xAC00; return w + (c>=0 && c<=11171 && c%28 ? "은" : "는"); };
+const dishes = () => (Array.isArray(settings.dishes) ? settings.dishes : []).map(x=>typeof x==="string"?{n:x,ate:false}:x).filter(x=>x&&x.n);
+const dishQ = name => { const d = DISH_SUGG.find(x=>x.n===name); return d ? `${d.q} ${d.mac?"Macau":"Hong Kong"}` : `${name} Hong Kong`; };
+const inPlan = q => q.day!=null && q.day < (settings.days||1);
+const dishCands = name => places.filter(q=>q.dish===name && q.vote_a!=="pass" && q.vote_b!=="pass");
+const dishPicked = name => dishCands(name).filter(q=>agreed(q) && inPlan(q)).sort((a,b)=>a.day-b.day||(a.ord??0)-(b.ord??0));
+const isBackup = p => !!(p && p.dish && dishPicked(p.dish).some(q=>q.id!==p.id) && !inPlan(p));
+const guessDish = nm => { const l = dishes(); const hit = l.find(d=>nm && nm.replace(/\s/g,"").includes(d.n.replace(/\s/g,""))); return hit ? hit.n : null; };
+async function saveDishes(list){
+  settings.dishes = list; render(); if(sheetFn) drawSheet(false);
+  const {error} = await sb.from("settings").update({dishes:list}).eq("id",1);
+  if(error) toast(/'dishes' column/.test(error.message||"") ? "먹킷리스트를 저장할 칸이 아직 없어요. Supabase에 칸을 추가해 주세요" : "저장 실패: " + error.message);
+}
+function toggleDish(name){ const l = dishes(); const i = l.findIndex(x=>x.n===name); if(i>=0) l.splice(i,1); else l.push({n:name, ate:false}); saveDishes(l); }
+function addDishInput(){ const el = $("dIn"); const v = el && el.value.trim(); if(!v) return; if(!dishes().some(x=>x.n===v)) saveDishes([...dishes(), {n:v, ate:false}]); el.value = ""; }
+function dishPicker(start){
+  const go = start ? ";openSheet(dishAddSheet)" : "";
+  const have = new Set(dishes().map(x=>x.n));
+  return `<div class="vchips vwrap">${DISH_SUGG.map(d=>`<button class="vchip ${have.has(d.n)?"on":""}" onclick="toggleDish('${d.n}')${go}">${have.has(d.n)?"✓ ":""}${d.n}${d.mac?` <small>마카오</small>`:""}</button>`).join("")}${dishes().filter(x=>!DISH_SUGG.some(d=>d.n===x.n)).map(x=>`<button class="vchip on" onclick="toggleDish('${esc(x.n).replace(/'/g,"")}')">✓ ${esc(x.n)}</button>`).join("")}</div>
+    <form class="vlink" style="margin-top:12px" onsubmit="event.preventDefault();addDishInput()${go}"><input id="dIn" placeholder="직접 적기 (예: 우육면)" autocomplete="off"><button type="submit" class="vlink-b">추가</button></form>`;
+}
+function dishAddSheet(){
+  return `<div class="vsheet"><div class="vsheet-h"><b>꼭 먹을 음식</b><span>둘이 같이 봐요</span></div>${dishPicker()}
+    <div style="margin-top:20px"><button class="vbtn" onclick="closeSheet()">다 골랐어요</button></div></div>`;
+}
+function dishStatus(name){
+  const pk = dishPicked(name), c = dishCands(name);
+  if(pk.length>1) return {t:`일정에 ${pk.length}곳 · 하나만 남겨요`, tag:`<span class="vtag r">겹침</span>`, cls:"warn"};
+  if(pk.length) return {t:`${pk[0].day+1}일차 · ${pk[0].name}`, tag:`<span class="vtag g">${pk[0].day+1}일차</span>`, cls:"ok"};
+  if(c.length) return {t:`후보 ${c.length}곳 · 골라 주세요`, tag:`<span class="vtag r">고르기</span>`, cls:"pick"};
+  return {t:"아직 맛집이 없어요", tag:`<span class="vtag">찾기</span>`, cls:"none"};
+}
+function dishTab(){
+  const l = dishes();
+  if(!l.length) return `<section><div class="vcard vdish-start"><b>꼭 먹고 싶은 음식이 있나요?</b><small>음식을 먼저 정해 두면 맛집이 어떤 음식 집인지 헷갈리지 않아요</small>${dishPicker(true)}</div></section>`;
+  const done = l.filter(x=>x.ate || dishPicked(x.n).length).length;
+  return `<section>${vSec(`먹킷리스트 <span style="color:var(--vg)">${done}/${l.length}</span>`, `<button class="r" style="color:var(--vr);font-weight:600" onclick="openSheet(dishAddSheet)">+ 음식</button>`, "음식마다 맛집 하나씩 · 눌러서 후보를 비교해요")}
+    <div class="vlist">${l.map((x,i)=>{ const st = dishStatus(x.n);
+      return `<button class="vrow vdish ${x.ate?"ate":""}" onclick="openSheet(()=>dishSheet(${i}))"><span class="vdot ${x.ate?"ate":st.cls}">${x.ate||st.cls==="ok"?"✓":""}</span><span class="tx"><span class="t1">${esc(x.n)}</span><span class="t2">${x.ate?"먹었어요":esc(st.t)}</span></span>${x.ate?"":st.tag}</button>`; }).join("")}</div></section>`;
+}
+function dishSheet(i){
+  const x = dishes()[i]; if(!x) return `<div class="empty">목록에서 빠진 음식이에요</div>`;
+  const c = dishCands(x.n).sort((a,b)=>inPlan(b)-inPlan(a)), pk = dishPicked(x.n);
+  const rows = c.map(q=>{ const on = pk.includes(q), pic = photoUrl(q.photo,160);
+    return `<div class="vres-r">${pic?`<img src="${pic}" alt="" loading="lazy">`:`<span class="n">${(GOAL_ICON[q.goal]||["·"])[0]}</span>`}
+      <span class="tx"><b>${esc(q.name)}</b><small>${esc(q.area&&q.area!=="기타"?q.area:"")}${q.area&&q.area!=="기타"?" · ":""}${on?`<span style="color:var(--vg);font-weight:600">${q.day+1}일차 일정에 있어요</span>`:agreed(q)?"확정 · 날짜 미정":"투표 중"}</small></span>
+      ${on && pk.length===1 ? `<span class="vtag g">선택됨</span>` : `<button onclick="pickDish('${q.id}',${i})">이걸로</button>`}</div>`; }).join("");
+  return `<div class="vsheet"><div class="vsheet-h"><b>${esc(x.n)}</b><span>${c.length?`후보 ${c.length}곳`:""}</span></div>
+    ${c.length ? `<div class="vlist vres">${rows}</div><div class="vinfo">✦ 하나를 고르면 일정에 넣고, 나머지는 대안으로 남겨 둬요.</div>` : `<div class="vempty" style="margin-top:0">아직 ${esc(x.n)} 맛집이 없어요. 아래에서 찾아 보세요.</div>`}
+    ${dishSuggest(x.n).length ? `<div class="vadd-lb">혹시 이 집도 ${esc(x.n)} 집이에요?</div><div class="vlist vres">${dishSuggest(x.n).map(q=>{ const pic = photoUrl(q.photo,160);
+      return `<div class="vres-r">${pic?`<img src="${pic}" alt="" loading="lazy">`:`<span class="n">${(GOAL_ICON[q.goal]||["·"])[0]}</span>`}<span class="tx"><b>${esc(q.name)}</b><small>담아둔 곳 · ${esc(q.area&&q.area!=="기타"?q.area:catOf(q))}</small></span><button onclick="setDish('${q.id}','${esc(x.n).replace(/'/g,"")}')">연결</button></div>`; }).join("")}</div>` : ""}
+    <button class="vadd-more" style="margin:12px auto 0" onclick="openSheet(()=>connectSheet(${i}))">담아둔 곳에서 직접 고르기 ›</button>
+    <button class="vbtn" style="margin-top:12px" onclick="findDish('${esc(x.n).replace(/'/g,"")}')">${esc(x.n)} 맛집 ${c.length?"더 ":""}찾기</button>
+    <div style="display:flex;justify-content:space-between;margin-top:14px">
+      <button class="vadd-more" style="margin:0" onclick="ateDish(${i})">${x.ate?"✓ 먹었어요 (취소)":"먹었어요 체크"}</button>
+      <button class="vadd-more" style="margin:0;color:var(--vr)" onclick="closeSheet();toggleDish('${esc(x.n).replace(/'/g,"")}')">목록에서 빼기</button></div></div>`;
+}
+const dishLike = (p, name) => { const k = name.replace(/\s/g,""); const r = p.rec_id && RECS.find(x=>x.id===p.rec_id);
+  return [p.name, p.kind, p.goal, p.memo, r && r.memo].some(v=>v && String(v).replace(/\s/g,"").includes(k)); };
+const dishSuggest = name => places.filter(q=>!q.dish && q.vote_a!=="pass" && q.vote_b!=="pass" && dishLike(q, name));
+async function setDish(id, name, back){
+  const p = places.find(x=>x.id===id); if(!p) return;
+  const v = p.dish===name ? null : name;
+  await updatePlace(id, {dish:v}, true);
+  if(noCol.has("dish")) toast("음식을 저장할 칸이 아직 없어요. Supabase에 칸을 추가해 주세요");
+  else if(v) toast(`${v} 칸에 넣었어요`);
+  drawSheet(false);
+}
+function connectSheet(i){
+  const x = dishes()[i]; if(!x) return `<div class="empty">목록에서 빠진 음식이에요</div>`;
+  const list = places.filter(q=>q.dish!==x.n && q.vote_a!=="pass" && q.vote_b!=="pass").sort((a,b)=>(catOf(a)==="맛집"?0:1)-(catOf(b)==="맛집"?0:1) || dishLike(b,x.n)-dishLike(a,x.n));
+  return `<div class="vsheet"><div class="vsheet-h"><b>담아둔 곳에서 고르기</b><span>${esc(x.n)}</span></div>
+    <div class="vlist vres">${list.length ? list.map(q=>{ const pic = photoUrl(q.photo,160);
+      return `<div class="vres-r">${pic?`<img src="${pic}" alt="" loading="lazy">`:`<span class="n">${(GOAL_ICON[q.goal]||["·"])[0]}</span>`}<span class="tx"><b>${esc(q.name)}</b><small>${q.dish?`지금 ${esc(q.dish)} 칸`:esc(catOf(q))}</small></span><button onclick="setDish('${q.id}','${esc(x.n).replace(/'/g,"")}')">연결</button></div>`; }).join("") : `<div class="vres-r"><span class="tx"><small>담아둔 장소가 없어요</small></span></div>`}</div>
+    <div style="margin-top:16px"><button class="vbtn" onclick="openSheet(()=>dishSheet(${i}))">다 했어요</button></div></div>`;
+}
+function ateDish(i){ const l = dishes(); if(!l[i]) return; l[i] = {...l[i], ate:!l[i].ate}; saveDishes(l); }
+let addDishPreset = null, dishSearch = null;
+function findDish(name){ addDishPreset = name; openSheet(addSheet,false); setTimeout(()=>{ const f = $("fName"); if(f){ f.value = name; dishSearch = {label:name, q:dishQ(name)}; searchPlaces(); } }, 120); }
+async function pickDish(id, i){
+  const p = places.find(x=>x.id===id); if(!p) return;
+  const n = settings.days || 1;
+  const others = dishPicked(p.dish).filter(q=>q.id!==id);
+  for(const q of others) await updatePlace(q.id, {day:null}, true);
+  if(!agreed(p)) await updatePlace(id, {[voteKey(me)]:"like"}, true);
+  if(!inPlan(p)){
+    const days = Array.from({length:n},(_,d)=>dayList(d).filter(q=>q.id!==id));
+    const b = bestSlot(p, days); days[b.d].splice(b.k,0,p);
+    days[b.d].forEach((q,k)=>{ q.day = b.d; q.ord = k; });
+    p.day_by = me; p._mv = true; render();
+    await saveOrder(days[b.d]);
+  }
+  render(); drawSheet(false);
+  toast(`${p.dish} → ${p.name} · ${p.day+1}일차에 넣었어요`);
+}
 const isTbd = p => p && p.gplace==="tbd" && p.lat==null;
 const gCols = () => !noCol.has("photo");
-const APP_VER = "12.27-11";
+const APP_VER = "12.27-13";
 /* 사진 주소: 서버가 돌려준 키 없는 주소만 써요 */
 const photoUrl = (u) => u && /^https:\/\//.test(u) ? u : "";
 /* 구글 검색은 Supabase 서버 함수(places)를 거쳐요. 구글 키는 서버에만 있어요 */
@@ -1293,50 +1409,53 @@ async function autoPlan(){
 }
 /* 날짜 안 정한 곳만 거리·지역·하루 길이 보고 알맞은 날에 끼워 넣기 (이미 짠 순서는 그대로) */
 let fillUndo = null, fillResult = [];
+function bestSlot(p, days){
+  const mac = q => isMacau(q);
+  const endOf = l => { if(!l.length) return toMin(settings.start_time); const t = timeline(l); return t.at(-1).leave; };
+  let best = null;
+  days.forEach((l,d)=>{
+    const dayMac = l.length ? l.filter(mac).length*2 >= l.length : null;
+    const regionPen = (dayMac!=null && dayMac !== mac(p)) ? 60 : 0;
+    for(let k=0;k<=l.length;k++){
+      const prev = l[k-1], next = l[k];
+      let add;
+      if(p.lat==null){ add = l.some(q=>q.area && q.area===p.area) ? 0.5 : 2; }
+      else {
+        const a = prev ? km(prev,p) : null, b = next ? km(p,next) : null, c = prev&&next ? km(prev,next) : null;
+        add = (a==null&&b==null) ? (l.length ? 4 : 3) : (a??0) + (b??0) - (c??0);
+      }
+      const rk = bestOf(p).rank;
+      if(prev && bestOf(prev).rank > rk) add += 2;
+      if(next && bestOf(next).rank < rk) add += 2;
+      const trial = l.slice(); trial.splice(k,0,p);
+      const end = endOf(trial);
+      const score = add + regionPen + Math.max(0, end - 1260)/15 + (end - toMin(settings.start_time))/180;
+      if(!best || score < best.score) best = {score, d, k, near: prev && prev.lat!=null && p.lat!=null ? prev : next && next.lat!=null && p.lat!=null ? next : null};
+    }
+  });
+  return best;
+}
 async function fillDays(){
   const n = settings.days || 1;
-  const todo = places.filter(p=>agreed(p) && (p.day==null || p.day>=n));
+  const todo = places.filter(p=>agreed(p) && (p.day==null || p.day>=n) && !isBackup(p));
   if(!todo.length){ toast("날짜를 안 정한 곳이 없어요"); return; }
   if(!(await ask(`날짜를 안 정한 ${todo.length}곳을 비서가 거리와 동선을 보고 알맞은 날에 넣을게요. 이미 짠 일정 순서는 그대로예요.`))) return;
   const days = Array.from({length:n},(_,d)=>dayList(d).slice());
-  const mac = q => isMacau(q);
-  const endOf = l => { if(!l.length) return toMin(settings.start_time); const t = timeline(l); return t.at(-1).leave; };
   const order = todo.slice().sort((a,b)=>(a.lat==null)-(b.lat==null) || bestOf(a).rank-bestOf(b).rank);
   fillUndo = places.filter(q=>q.day!=null || todo.includes(q)).map(q=>({id:q.id, day:q.day, ord:q.ord}));
   fillResult = [];
+  const usedDish = new Set();
   order.forEach(p=>{
-    let best = null;
-    days.forEach((l,d)=>{
-      const dayMac = l.length ? l.filter(mac).length*2 >= l.length : null;
-      let regionPen = 0;
-      if(dayMac!=null && dayMac !== mac(p)) regionPen = 60;
-      const base = endOf(l);
-      for(let k=0;k<=l.length;k++){
-        const prev = l[k-1], next = l[k];
-        let add;
-        if(p.lat==null){ add = l.some(q=>q.area && q.area===p.area) ? 0.5 : 2; }
-        else {
-          const a = prev ? km(prev,p) : null, b = next ? km(p,next) : null, c = prev&&next ? km(prev,next) : null;
-          add = (a==null&&b==null) ? (l.length ? 4 : 3) : (a??0) + (b??0) - (c??0);
-        }
-        const rk = bestOf(p).rank;
-        if(prev && bestOf(prev).rank > rk) add += 2;
-        if(next && bestOf(next).rank < rk) add += 2;
-        const trial = l.slice(); trial.splice(k,0,p);
-        const end = endOf(trial);
-        const over = Math.max(0, end - 1260) / 15;
-        const load = (end - toMin(settings.start_time)) / 180;
-        const score = add + regionPen + over + load;
-        if(!best || score < best.score) best = {score, d, k, near: prev && prev.lat!=null && p.lat!=null ? prev : next && next.lat!=null && p.lat!=null ? next : null};
-      }
-    });
+    if(p.dish && usedDish.has(p.dish)) return;
+    const best = bestSlot(p, days);
     days[best.d].splice(best.k, 0, p);
+    if(p.dish) usedDish.add(p.dish);
     fillResult.push({id:p.id, d:best.d, near: best.near ? best.near.name : null, dist: best.near ? km(best.near,p) : null});
   });
   const changed = [];
   days.forEach((l,d)=>{ if(!l.some(q=>todo.includes(q))) return;
     l.forEach((q,i)=>{ q.day = d; q.ord = i; changed.push(q); }); });
-  todo.forEach(q=>{ q.day_by = me; q._mv = true; if(q.move_note && q.move_note.for===me) q.move_note = null; });
+  todo.forEach(q=>{ if(q.day==null) return; q.day_by = me; q._mv = true; if(q.move_note && q.move_note.for===me) q.move_note = null; });
   render();
   await saveOrder(changed);
   openSheet(fillSheet);
@@ -1899,7 +2018,7 @@ function recPhFail(id, el){
 let recGoal = "all";
 function vPlaceRow(p, right){
   const pic = photoUrl(p.photo,160);
-  return `<button class="vrow" style="min-height:64px" onclick="openSheet(()=>placeSheet('${p.id}'))">${pic?`<img class="vthumb" src="${pic}" alt="" loading="lazy">`:`<span class="vibox">${(GOAL_ICON[p.goal]||["·"])[0]}</span>`}<span class="tx"><span class="t1">${esc(p.name)}${hasNote(p)?NOTE_I:""}</span><span class="t2">${metaLine(p,false)}${isTbd(p)?` · <span style="color:#7f5427">만나는 곳 미정</span>`:p.lat==null?` · <span style="color:var(--vr)">위치 없음</span>`:""}</span></span>${right}</button>`;
+  return `<button class="vrow" style="min-height:64px" onclick="openSheet(()=>placeSheet('${p.id}'))">${pic?`<img class="vthumb" src="${pic}" alt="" loading="lazy">`:`<span class="vibox">${(GOAL_ICON[p.goal]||["·"])[0]}</span>`}<span class="tx"><span class="t1">${esc(p.name)}${hasNote(p)?NOTE_I:""}</span><span class="t2">${p.dish?`<span class="dtag">${esc(p.dish)}</span> · `:""}${metaLine(p,false)}${isTbd(p)?` · <span style="color:#7f5427">만나는 곳 미정</span>`:p.lat==null?` · <span style="color:var(--vr)">위치 없음</span>`:""}</span></span>${right}</button>`;
 }
 function voteCard(p, total, idx=0){
   const n = nDays(), ov = p[voteKey(other(me))], pic = photoUrl(p.photo);
@@ -1927,7 +2046,7 @@ function viewCand(){
   const ok = places.filter(agreed).sort(byDay);
   const passed = places.filter(p=>p.vote_a==="pass" || p.vote_b==="pass");
   const waiting = places.filter(p=>p[voteKey(me)] && !agreed(p) && !passed.includes(p));
-  if(!["all","vote","done","split"].includes(cSeg)) cSeg = "all";
+  if(!["all","vote","done","split","eat"].includes(cSeg)) cSeg = "all";
   const tab = (k, t, num, red) => `<button class="${cSeg===k?"on":""}" onclick="cSeg='${k}';render()">${t}${num?`<b class="${red?"r":""}">${num}</b>`:""}</button>`;
   const dayTag = p => `<span class="vtag ${p.day!=null&&p.day<n?"g":""}">${p.day!=null&&p.day<n?`${p.day+1}일차`:"날짜 미정"}</span>`;
   const passTag = p => { const mp = p[voteKey(me)]==="pass", op = p[voteKey(other(me))]==="pass"; return `<span class="vtag r">${mp&&op?"둘 다 패스":mp?"내가 패스":`${PEOPLE[other(me)]} 패스`}</span>`; };
@@ -1946,7 +2065,7 @@ function viewCand(){
       <div class="vlist">${passed.length ? passed.slice(0, lim||passed.length).map(p=>vPlaceRow(p, passTag(p))).join("") : empty("의견이 갈린 곳이 없어요")}</div></section>`;
   let html = `<div class="v">${vHead("장소","담은 곳은 바로 일정에 넣을 수 있어요",IMG_FLOWER,"홍콩 바우히니아 꽃 문양")}<div class="vflow"><div class="vgrp">
     <button class="vsearch" onclick="openSheet(addSheet,false);setTimeout(()=>$('fName')&&$('fName').focus(),300)"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L21 21"/></svg>가고 싶은 곳 검색</button>
-    <div class="vtabs" role="tablist">${tab("all","장소 전체",places.length)}${tab("vote","투표",queue.length,true)}${tab("done","확정",ok.length)}${tab("split","의견 갈림",passed.length,true)}</div></div>`;
+    <div class="vtabs" role="tablist">${tab("all","전체",places.length)}${tab("vote","투표",queue.length,true)}${tab("done","확정",ok.length)}${tab("split","의견 갈림",passed.length,true)}${tab("eat","먹킷리스트")}</div></div>`;
   if(cSeg==="all"){
     if(!places.length) html += `<div class="vcard" style="padding:28px 16px;text-align:center;font-size:14px;color:var(--vm);line-height:1.6">아직 담은 곳이 없어요<br>검색하거나 아래 추천에서 담아 보세요</div>`;
     html += voteSec();
@@ -1967,6 +2086,8 @@ function viewCand(){
     html += queue.length ? voteSec() : `<div class="vcard" style="padding:28px 16px;text-align:center;font-size:14px;color:var(--vm);line-height:1.6">투표할 곳을 다 봤어요</div>`;
     if(queue.length>12) html += `<section>${vSec("남은 투표", `<span class="r">${queue.length-12}곳</span>`)}<div class="vlist">${queue.slice(12).map(p=>vPlaceRow(p, `<span class="vtag r">투표 필요</span>`)).join("")}</div></section>`;
     if(waiting.length) html += `<section>${vSec(`${PEOPLE[other(me)]} 투표 기다리는 중`, `<span class="r">${waiting.length}곳</span>`)}<div class="vlist">${waiting.map(p=>vPlaceRow(p, `<span class="vtag">나: ${VOTE_LABEL[p[voteKey(me)]]}</span>`)).join("")}</div></section>`;
+  } else if(cSeg==="eat"){
+    html += dishTab();
   } else if(cSeg==="done"){
     html += okSec(0);
   } else {
@@ -1983,7 +2104,8 @@ function viewPlan(){
   const n = nDays(), d = planDay;
   const list = dayList(d), tl = timeline(list);
   const ok = places.filter(agreed);
-  const unassigned = ok.filter(p=>p.day==null || p.day>=n);
+  const unassigned = ok.filter(p=>(p.day==null || p.day>=n) && !isBackup(p));
+  const backups = ok.filter(isBackup).length;
   const tips = advise(d); pendingTips[d] = tips;
   const hol = HOLIDAYS[dayKey(d)];
   const counts = {"맛집":0,"카페":0,"관광지":0}; list.forEach(p=>{ const c = catOf(p); if(c in counts) counts[c]++; });
@@ -2012,7 +2134,7 @@ function viewPlan(){
       if(x.idle>=20) html += `<div class="mv free ${planCat!=="전체"?"dim":""}">자유 시간 ${dur(x.idle)}</div>`;
       const c = catOf(x.p);
       const busy = dayKey(d)==="12-31" && x.arrive>=1080 && ["침사추이","센트럴"].includes(x.p.area);
-      html += `<button class="st ${dim(x.p)?"dim":""}" onclick="openSheet(()=>stopSheet('${x.p.id}'))"><span class="tm">${hm(x.arrive)}</span><span class="no">${i+1}</span><span class="tx"><span class="nm"><b>${esc(x.p.name)}</b>${hasNote(x.p)?NOTE_I:""}<span class="vtag ${CAT_TAG[c]}">${c}</span></span><span class="sb">${isTbd(x.p)?`<span style="color:#7f5427;font-weight:600">만나는 곳 미정</span> · 예약하면 확인`:esc(x.p.area||"")}${x.wait?` · 대기 ${x.wait}분`:""} · ${dur(x.stay)}${busy?` · <span style="color:#b2291f;font-weight:600">혼잡 예상</span>`:""}</span></span></button>`;
+      html += `<button class="st ${dim(x.p)?"dim":""}" onclick="openSheet(()=>stopSheet('${x.p.id}'))"><span class="tm">${hm(x.arrive)}</span><span class="no">${i+1}</span><span class="tx"><span class="nm"><b>${esc(x.p.name)}</b>${hasNote(x.p)?NOTE_I:""}<span class="vtag ${CAT_TAG[c]}">${c}</span></span><span class="sb">${x.p.dish?`<span class="dtag">${esc(x.p.dish)}</span> · `:""}${isTbd(x.p)?`<span style="color:#7f5427;font-weight:600">만나는 곳 미정</span> · 예약하면 확인`:esc(x.p.area||"")}${x.wait?` · 대기 ${x.wait}분`:""} · ${dur(x.stay)}${busy?` · <span style="color:#b2291f;font-weight:600">혼잡 예상</span>`:""}</span></span></button>`;
     });
     const cost = list.reduce((s,p)=>s+(+p.price_hkd||0),0);
     html += `</div><div class="vnote" style="margin-top:20px;display:flex;justify-content:space-between"><span>${hm(tl.at(0).arrive)} – ${hm(tl.at(-1).leave)}</span><span>1인 ${priceText(cost)}</span></div>`;
@@ -2137,6 +2259,7 @@ function placeSheet(id){
   <div class="note" style="padding:4px 24px 0">내 투표 · ${PEOPLE[other(me)]}: ${ov?VOTE_LABEL[ov]:"아직 안 함"}</div>
   <div class="vote-btns">${["pass","maybe","like"].map(v=>`<button class="${mv===v?"like":""}" onclick="updatePlace('${p.id}',{${voteKey(me)}:'${v}'})">${VOTE_LABEL[v]}</button>`).join("")}</div>
   ${agreed(p) ? `<div class="note" style="padding:16px 24px 0">일정에 넣기</div><div class="chips">${Array.from({length:settings.days||1},(_,k)=>`<button class="chip ${p.day===k?"on":""}" onclick="placeOnDay('${p.id}',${k})">${k+1}일차</button>`).join("")}${p.day!=null?`<button class="chip" onclick="updatePlace('${p.id}',{day:null})">일정에서 빼기</button>`:""}</div>` : (mv==="pass"||ov==="pass") ? `<div class="note" style="padding:16px 24px 0;color:var(--red)">패스한 곳이라 일정에 넣을 수 없어요. 다시 좋아요하면 넣을 수 있어요.</div>` : ""}
+  ${dishes().length ? `<div class="note" style="padding:16px 24px 0">무슨 음식 먹으러 가는 곳?</div><div class="vchips vwrap" style="padding:8px 24px 0">${dishes().map(x=>`<button class="vchip ${p.dish===x.n?"on":""}" data-n="${esc(x.n)}" onclick="setDish('${p.id}',this.dataset.n)">${esc(x.n)}</button>`).join("")}</div>` : ""}
   ${noteBlock(p,"place")}
   ${split&&!p.alt_checked?`<button class="item" onclick="closeSheet();proposeAlts('${p.id}')"><span class="ic" style="background:var(--tram-soft);color:var(--tram)">✦</span><span class="tx"><div class="t1">비서에게 대안 받기</div><div class="t2">${mv&&ov&&mv!==ov?"의견이 갈렸어요":"대기가 길어요"} · 근처 비슷한 곳 2~3개를 투표에 올려요</div></span><span class="chev"></span></button>`:""}
   <a class="item" style="text-decoration:none;color:inherit" href="${gmapUrl(p)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">구글맵에서 정보 보기</div><div class="t2">사진, 리뷰, 영업시간</div></span><span class="chev"></span></a>
@@ -2149,9 +2272,13 @@ function placeSheet(id){
 function addRec(id){ addPlace(recRow(RECS.find(x=>x.id===id), {[voteKey(me)]:"like"})); }
 let addDay = null;
 const addDayChips = () => `<button type="button" class="vchip ${addDay==null?"on":""}" onclick="pickAddDay(null)">나중에</button>${Array.from({length:settings.days||1},(_,k)=>`<button type="button" class="vchip ${addDay===k?"on":""}" onclick="pickAddDay(${k})">${k+1}일차</button>`).join("")}`;
+let addDish = null;
+const addDishChips = () => dishes().map(x=>`<button type="button" class="vchip ${addDish===x.n?"on":""}" onclick="pickAddDish(this.dataset.n)" data-n="${esc(x.n)}">${esc(x.n)}</button>`).join("");
+function pickAddDish(n){ addDish = addDish===n ? null : n; const el = $("fDish"); if(el) el.innerHTML = addDishChips(); }
 function pickAddDay(d){ addDay = d; const el = $("fDays"); if(el) el.innerHTML = addDayChips(); }
 function addSheet(){
   addDay = tab==="plan" ? planDay : null;
+  addDish = addDishPreset; addDishPreset = null; dishSearch = null;
   return `<div class="vsheet vaddsh"><div class="vsheet-h"><b>장소 추가</b></div>
   <form class="vaddq" onsubmit="event.preventDefault();searchPlaces()">
     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#55594f" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
@@ -2163,6 +2290,7 @@ function addSheet(){
     <button type="button" onclick="registerPlace(-1)"><i class="g"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i><b>지도에 찍기</b><small>검색에 없을 때</small></button>
     <button type="button" onclick="registerPlace(-3)"><i class="r"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></i><b>장소 미정</b><small>투어·야경버스</small></button>
   </div>
+  ${dishes().length?`<div class="vadd-lb">무슨 음식 먹으러? <span>선택</span></div><div class="vchips" id="fDish">${addDishChips()}</div>`:""}
   <div class="vadd-lb">언제 갈까요</div>
   <div class="vchips" id="fDays">${addDayChips()}</div>
   <div class="vadd-lb">링크 <span>선택</span></div>
@@ -2218,7 +2346,11 @@ async function searchPlaces(){
   if(!name){ toast("장소 이름을 적어주세요"); return; }
   const box = $("candBox");
   box.innerHTML = `<div class="vempty">찾는 중이에요…</div>`;
-  cands = await findCandidates(name);
+  if(dishSearch && name===dishSearch.label){
+    const recHit = RECS.filter(r=>r.name.includes(name)).map(r=>({title:r.name, addr:(REC_EN[r.id]||"")+" · 추천 목록", lat:r.lat, lng:r.lng, rec:r}));
+    const g = await findCandidates(dishSearch.q);
+    cands = [...recHit, ...g.filter(c=>!recHit.some(r=>km(r,c)!=null && km(r,c)<0.3))].slice(0,8);
+  } else { dishSearch = null; cands = await findCandidates(name); }
   if(!$("candBox")) return;
   const gq = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(name + " Hong Kong");
   const gNote = gErr ? `<div class="vempty" style="color:var(--vr)">구글 검색이 안 됐어요: ${esc(gErr)}</div>` : "";
@@ -2240,16 +2372,19 @@ async function registerPlace(i){
     name, goal: val("fGoal") || "체험·명소", price_hkd:+val("fPrice")||0, stay_min:+val("fStay")||60, wait_min:0,
     best: val("fBest") || "아무때나", hours: val("fHours")||null, reserve: $("fReserve") ? $("fReserve").checked : false,
     memo: val("fMemo"), [voteKey(me)]:"like"};
-  if(!c || !c.rec){ row.name = name; }
+  if(!c || !c.rec){ row.name = (dishSearch && c && name===dishSearch.label) ? c.title : name; }
   row.link = link.startsWith("https://") ? link : (row.link||null);
   if(c){ row.lat = c.lat; row.lng = c.lng; if(c.photo){ row.photo = c.photo; row.gplace = c.gplace; } }
   const toDay = addDay; if(toDay!=null){ row.day = toDay; row.ord = 99; row.day_by = me; }
   if(c && c.kind && !c.rec){ row.kind = c.kind; if(!$("fMore") || $("fMore").style.display==="none") row.goal = c.goal; }
   row.area = areaSel!=="auto" ? areaSel : (c && c.rec ? c.rec.area : c ? areaOf(c.lat,c.lng) : (row.area||"기타"));
   if(i===-3){ row.gplace = "tbd"; row.photo = "-"; row.kind = "투어"; if(!$("fMore") || $("fMore").style.display==="none"){ row.goal = "체험·명소"; row.stay_min = 120; } if(row.area==="기타") row.area = (/마카오|macau|macao/i.test(name) || dayIsMacau(toDayGuess())) ? "마카오" : "장소 미정"; }
+  { const dsh = addDish || guessDish(row.name); if(dsh) row.dish = dsh; }
+  const dupDish = row.dish && toDay!=null ? dishPicked(row.dish)[0] : null;
   closeSheet();
   await addPlace(row);
   if(toDay!=null) await tidyDay(toDay);
+  if(dupDish) setTimeout(()=>toast(`${eun(row.dish)} 이미 ${dupDish.day+1}일차 ${dupDish.name}에 있어요`), 1800);
   const added = places.slice().reverse().find(x=>x.name===row.name);
   if(i===-1 && added) pickLocation(added.id);
   else toast(i===-3 ? `장소 미정으로 등록했어요${toDay!=null?` · ${toDay+1}일차`:""}` : toDay!=null ? `등록하고 ${toDay+1}일차 일정에 넣었어요` : c ? "등록했어요 · 일정 탭에서 날짜를 정할 수 있어요" : "이름만 등록했어요. 나중에 위치를 정할 수 있어요");
