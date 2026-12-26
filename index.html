@@ -173,6 +173,7 @@
   .sw.on{background:var(--blue)}
   .sw.on:after{left:22px}
   .more{display:block;margin:4px 24px;font-size:15px;font-weight:600;color:var(--sub);padding:8px 0}
+  .pick-msg{position:absolute;left:10px;right:10px;bottom:10px;z-index:900;padding:10px 12px;border-radius:10px;background:rgba(31,42,36,.86);color:#faf5ea;font-size:12.5px;line-height:18px;pointer-events:none}
   .vaddsh .vsheet-h{margin-bottom:16px}
   .vaddsh .vsheet-h span{color:var(--vg);font-weight:600}
   .vaddq{display:flex;align-items:center;gap:8px;height:56px;padding:0 6px 0 16px;border-radius:28px;background:#fff;box-shadow:0 2px 10px rgba(60,50,30,.10),0 0 0 1.5px #c9bfa4 inset}
@@ -1042,13 +1043,15 @@ function kindOf(x){
   const label = x.primaryTypeDisplayName && x.primaryTypeDisplayName.text;
   return {kind: label || "관광지", goal: "체험·명소"};
 }
+const dayIsMacau = d => { if(d==null) return false; const l = places.filter(x=>x.day===d && (x.lat!=null || x.area==="마카오")); const m = l.filter(x=>x.area==="마카오" || (x.lat!=null && x.lng < 113.65 && x.lat < 22.23)).length; return m>0 && m*2 >= l.length; };
+const toDayGuess = () => (typeof addDay!=="undefined" ? addDay : null);
 const isMacau = p => p.area==="마카오" || (p.lat!=null && p.lng < 113.65 && p.lat < 22.23);
 /* 이름 밑 한 줄: 홍콩/마카오 · 동네 · 종류 · (가격 아는 경우만) */
 function metaLine(p, withPrice=true){
   const mac = isMacau(p);
   const region = `<span style="font-weight:700;color:${mac?"var(--red)":"var(--blue)"}">${mac?"마카오":"홍콩"}</span>`;
-  const bits = [region];
-  if(p.area && !["기타","마카오"].includes(p.area)) bits.push(esc(p.area));
+  const bits = [p.lat==null && !mac ? "" : region];
+  if(p.area && !["기타","마카오","장소 미정"].includes(p.area)) bits.push(esc(p.area));
   bits.push(esc(p.kind || p.goal || ""));
   if(withPrice){ const pr = pricePlace(p); if(pr!=="가격 미정") bits.push(pr); }
   return bits.filter(Boolean).join(" · ");
@@ -1059,7 +1062,7 @@ const noCol = new Set();   /* Supabase에 아직 없는 칸 */
 /* 장소 미정: 투어·야경버스처럼 예약해야 만나는 곳을 아는 일정 (gplace 칸에 "tbd"로 표시) */
 const isTbd = p => p && p.gplace==="tbd" && p.lat==null;
 const gCols = () => !noCol.has("photo");
-const APP_VER = "12.27-6";
+const APP_VER = "12.27-8";
 /* 사진 주소: 서버가 돌려준 키 없는 주소만 써요 */
 const photoUrl = (u) => u && /^https:\/\//.test(u) ? u : "";
 /* 구글 검색은 Supabase 서버 함수(places)를 거쳐요. 구글 키는 서버에만 있어요 */
@@ -1138,13 +1141,19 @@ function pickLocation(id, hint){
   const p = places.find(x=>x.id===id); if(!p) return;
   pickLL = hint ? [hint.lat, hint.lng] : (p.lat!=null ? [p.lat,p.lng] : null);
   const msg = hint ? `비서가 찾은 곳은 "${esc(hint.label)}"이에요. 확실하지 않아서 확인이 필요해요. 맞으면 저장하고, 아니면 지도에서 다시 찍어주세요.` : `${esc(p.name)} 위치를 지도에서 한 번 눌러주세요. 확대해서 정확히 찍을 수 있어요.`;
-  openSheet(()=>`<h3>${hint?"이 위치가 맞나요?":"지도에서 위치 찍기"}</h3><p class="sub">${msg}</p><div id="pickMap" style="height:360px;margin:0 24px;border-radius:12px;overflow:hidden;background:var(--gray)"></div><div class="actions"><button class="btn" id="pickSave" ${pickLL?"":"disabled"} onclick="savePick('${id}')">이 위치로 저장</button></div>`, false);
+  openSheet(()=>`<h3>${hint?"이 위치가 맞나요?":"지도에서 위치 찍기"}</h3><p class="sub">${msg}</p><div style="position:relative;margin:0 24px;border-radius:12px;overflow:hidden;isolation:isolate"><div id="pickMap" style="height:360px;background:#f3eee2"></div><div id="pickMsg" class="pick-msg" style="display:none"></div></div><div class="actions"><button class="btn" id="pickSave" ${pickLL?"":"disabled"} onclick="savePick('${id}')">이 위치로 저장</button></div>`, false);
   setTimeout(()=>{
     const el = $("pickMap"); if(!el || !window.L) return;
     if(pickMapObj){ pickMapObj.remove(); pickMapObj = null; }
     pickMapObj = L.map(el,{zoomControl:true}).setView(pickLL || (AREA_CENTERS[p.area]||[22.30,114.17]), pickLL?16:13);
     setTimeout(()=>pickMapObj && pickMapObj.invalidateSize(), 350);
-    L.tileLayer("https://{s}.basemap.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"© OpenStreetMap © CARTO"}).addTo(pickMapObj);
+    const pm = t => { const e = $("pickMsg"); if(e){ e.textContent = t; e.style.display = t ? "block" : "none"; } };
+    const pickTiles = alt => { let ok = 0, bad = 0;
+      const tl = L.tileLayer(alt ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png" : "https://{s}.basemap.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution: alt ? "© OpenStreetMap" : "© OpenStreetMap © CARTO"}).addTo(pickMapObj);
+      tl.on("tileload", ()=>{ ok++; if(ok===1) pm(""); });
+      tl.on("tileerror", ()=>{ bad++; if(!ok && bad===3){ if(!alt){ pickMapObj.removeLayer(tl); pickTiles(true); } else pm(DEMO ? "미리보기에서는 바탕 지도가 안 보여요. 실제 앱에서는 보여요. 여기서도 누르면 위치는 찍혀요." : "바탕 지도를 못 불러왔어요. 인터넷 연결이나 콘텐츠 차단 앱을 확인해 주세요."); } });
+    };
+    pickTiles(false);
     let mk = pickLL ? L.marker(pickLL,{icon:L.divIcon({className:"",html:`<div class="pin" style="background:var(--red)">●</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(pickMapObj) : null;
     pickMapObj.on("click", e=>{
       pickLL = [e.latlng.lat, e.latlng.lng];
@@ -2017,6 +2026,7 @@ function placeSheet(id){
   <a class="item" style="text-decoration:none;color:inherit" href="${gmapUrl(p)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">구글맵에서 정보 보기</div><div class="t2">사진, 리뷰, 영업시간</div></span><span class="chev"></span></a>
   ${p.link&&p.link.startsWith("https://")?`<a class="item" style="text-decoration:none;color:inherit" href="${esc(p.link)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">올린 링크 열기</div></span><span class="chev"></span></a>`:""}
   <button class="item" onclick="pickLocation('${p.id}')"><span class="tx"><div class="t1">${p.lat!=null?"지도에서 위치 고치기":isTbd(p)?"만나는 곳 정해지면 지도에서 찍기":"지도에서 위치 정하기"}</div>${isTbd(p)?`<div class="t2">찍으면 동선과 이동 시간이 다시 계산돼요</div>`:p.lat==null?`<div class="t2" style="color:var(--red)">아직 위치가 없어서 동선에 안 들어가요</div>`:""}</span><span class="chev"></span></button>
+  ${isTbd(p)?`<div class="item" style="cursor:default"><span class="tx"><div class="t1">어디서 하는 일정이에요?</div></span><span style="display:flex;gap:6px;flex:none">${["홍콩","마카오"].map(r=>{ const on = (r==="마카오")===(p.area==="마카오"); return `<button class="vchip ${on?"on":""}" onclick="updatePlace('${p.id}',{area:'${r==="마카오"?"마카오":"장소 미정"}'})">${r}</button>`; }).join("")}</span></div>`:""}
   ${p.lat==null&&!isTbd(p)?`<button class="item" onclick="updatePlace('${p.id}',{gplace:'tbd'});toast('만나는 곳 미정으로 표시했어요')"><span class="tx"><div class="t1">만나는 곳 미정으로 두기</div><div class="t2">투어·야경버스처럼 예약해야 장소를 아는 일정</div></span><span class="chev"></span></button>`:""}
   <button class="item" onclick="closeSheet();deletePlace('${p.id}')"><span class="tx"><div class="t1" style="color:var(--red)">후보에서 삭제</div></span></button>`;
 }
@@ -2120,7 +2130,7 @@ async function registerPlace(i){
   const toDay = addDay; if(toDay!=null){ row.day = toDay; row.ord = 99; row.day_by = me; }
   if(c && c.kind && !c.rec){ row.kind = c.kind; if(!$("fMore") || $("fMore").style.display==="none") row.goal = c.goal; }
   row.area = areaSel!=="auto" ? areaSel : (c && c.rec ? c.rec.area : c ? areaOf(c.lat,c.lng) : (row.area||"기타"));
-  if(i===-3){ row.gplace = "tbd"; row.photo = "-"; row.kind = "투어"; if(!$("fMore") || $("fMore").style.display==="none"){ row.goal = "체험·명소"; row.stay_min = 120; } if(row.area==="기타") row.area = "장소 미정"; }
+  if(i===-3){ row.gplace = "tbd"; row.photo = "-"; row.kind = "투어"; if(!$("fMore") || $("fMore").style.display==="none"){ row.goal = "체험·명소"; row.stay_min = 120; } if(row.area==="기타") row.area = (/마카오|macau|macao/i.test(name) || dayIsMacau(toDayGuess())) ? "마카오" : "장소 미정"; }
   closeSheet();
   await addPlace(row);
   if(toDay!=null) await tidyDay(toDay);
