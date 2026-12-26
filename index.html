@@ -173,6 +173,45 @@
   .sw.on{background:var(--blue)}
   .sw.on:after{left:22px}
   .more{display:block;margin:4px 24px;font-size:15px;font-weight:600;color:var(--sub);padding:8px 0}
+  .vaddsh .vsheet-h{margin-bottom:16px}
+  .vaddsh .vsheet-h span{color:var(--vg);font-weight:600}
+  .vaddq{display:flex;align-items:center;gap:8px;height:56px;padding:0 6px 0 16px;border-radius:28px;background:#fff;box-shadow:0 2px 10px rgba(60,50,30,.10),0 0 0 1.5px #c9bfa4 inset}
+  .vaddq:focus-within{box-shadow:0 2px 10px rgba(22,80,58,.14),0 0 0 2px var(--vg) inset}
+  .vaddq input{flex:1;min-width:0;height:100%;border:0;background:transparent;font:inherit;font-size:17px;font-weight:500;color:var(--vt);outline:none}
+  .vaddq input::placeholder{color:#8f887a}
+  .vaddq button{flex:none;height:42px;padding:0 18px;border-radius:21px;background:var(--vg);color:#faf5ea;font-size:15px;font-weight:600}
+  .valt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .valt button{display:grid;grid-template-columns:34px 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:12px;border-radius:16px;background:var(--vc);border:1px solid #e6dfcd;color:var(--vt)}
+  .valt button:active{transform:scale(.98)}
+  .valt i{grid-row:1/3;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .valt i.g{background:#e3ece5;color:var(--vg)}
+  .valt i.r{background:#f6e3dc;color:var(--vr)}
+  .valt b{font-size:14.5px;font-weight:700;line-height:19px}
+  .valt small{font-size:12px;color:var(--vm);line-height:16px}
+  .vadd-lb{margin:22px 0 10px;font-size:13.5px;font-weight:700;color:var(--vt)}
+  .vadd-lb span{margin-left:4px;font-weight:500;color:var(--vm)}
+  .vaddsh .vchip{height:36px;padding:0 15px;border-radius:18px;font-size:14px}
+  .vlink{display:flex;align-items:center;gap:10px;height:50px;padding:0 16px;border-radius:14px;background:#fff;border:1.5px solid #d8cfb7}
+  .vlink:focus-within{border-color:var(--vg)}
+  .vlink input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:15.5px;color:var(--vt);outline:none}
+  .vlink input::placeholder{color:#b0a993}
+  .vadd-more{display:block;margin:14px auto 0;padding:8px 14px;font-size:14px;font-weight:600;color:var(--vm)}
+  .vaddsh #fMore{margin:6px -24px 0}
+  .vaddsh .field input,.vaddsh .field select{background:var(--vc);border:1px solid #e6dfcd}
+  .vver{margin-top:10px;text-align:center;font-size:10.5px;color:#c4bda9}
+  .vres{padding:0 14px}
+  .vres-r{display:flex;align-items:center;gap:12px;padding:12px 0}
+  .vres-r+.vres-r{border-top:1px solid #ece6d8}
+  .vres-r img,.vres-r .n{flex:none;width:48px;height:48px;border-radius:12px;object-fit:cover;background:#efe9db}
+  .vres-r .n{display:flex;align-items:center;justify-content:center;font-family:Oswald,sans-serif;font-size:17px;color:var(--vm)}
+  .vres-r .tx{flex:1;min-width:0}
+  .vres-r b{display:block;font-size:15px;font-weight:700;line-height:20px}
+  .vres-r small{display:block;margin-top:2px;font-size:12.5px;color:var(--vm)}
+  .vres-r a{color:var(--vg);font-weight:600;text-decoration:none}
+  .vres-r button{flex:none;height:34px;padding:0 14px;border-radius:17px;border:1.5px solid var(--vg);color:var(--vg);font-size:14px;font-weight:700}
+  .vres-r button:active{background:var(--vg);color:#faf5ea}
+  .vempty{margin-top:14px;padding:14px 16px;border-radius:14px;background:#efe9db;font-size:13.5px;color:#55594f}
+  .vempty a{color:var(--vg);font-weight:600;text-decoration:none}
   /* ===== 컴퓨터 화면 ===== */
   .plan-grid{display:block}
   @media (min-width:960px){
@@ -479,9 +518,11 @@
   .vday span{font-weight:500;opacity:.75}
   .vday.on{background:var(--vr);border-color:var(--vr);color:#fff}
   .vday.on span{opacity:.9}
-  .vmap{position:relative;height:176px;border-radius:18px;overflow:hidden;border:1px solid var(--vl);background:#f3eee2}
+  .vmap{position:relative;height:176px;border-radius:18px;overflow:hidden;border:1px solid var(--vl);background:#f3eee2;isolation:isolate}
   .vmap.big{height:360px}
-  .vmap #mapSlot,.vmap #map{position:absolute;inset:0;height:100%!important;border-radius:0!important;box-shadow:none!important}
+  .vmap #mapSlot{height:100%;width:100%}
+  .vmap #map{height:100%!important;width:100%;border-radius:0!important;box-shadow:none!important}
+  .vmap .map-msg{position:absolute;left:12px;right:12px;bottom:12px;z-index:600;padding:8px 12px;border-radius:12px;background:rgba(251,247,238,.96);font-size:12.5px;line-height:1.5;color:#55594f;box-shadow:0 1px 4px rgba(0,0,0,.1)}
   .vmap .big-btn{position:absolute;right:12px;top:12px;z-index:500;height:32px;padding:0 12px;border-radius:16px;background:rgba(251,247,238,.95);font-size:13px;font-weight:600;color:var(--vg);box-shadow:0 1px 4px rgba(0,0,0,.1)}
   .vmap .loc-btn{position:absolute;left:12px;bottom:12px;z-index:500;display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:rgba(251,247,238,.96);font-size:12.5px;font-weight:700;color:var(--vr);box-shadow:0 1px 4px rgba(0,0,0,.12)}
   .vmap .loc-btn .dot{width:6px;height:6px;border-radius:50%;background:var(--vr)}
@@ -738,7 +779,8 @@ function leg(p, q){
   const orig = p.lat!=null ? `${p.lat},${p.lng}` : encodeURIComponent(p.name + " Hong Kong");
   const url = `https://www.google.com/maps/dir/?api=1&origin=${orig}&destination=${dest}&travelmode=transit`;
   let text = "대중교통", min = 25;
-  if(d!=null){
+  if(isTbd(p) || isTbd(q)){ text = "이동 · 만나는 곳 정해지면 다시 계산"; min = 30; }
+  else if(d!=null){
     const special = ["란타우","피크","마카오"];
     if((p.area==="마카오")!==(q.area==="마카오")){ min = 120; text = "페리 또는 강주아오 대교 버스 (출입국 포함)"; }
     else if(d < 0.9){ min = Math.max(3, Math.round(d/4.5*60*1.3)); text = "도보"; }
@@ -1014,8 +1056,10 @@ function metaLine(p, withPrice=true){
 /* ===== 구글 장소 검색 (Places API New) ===== */
 let gOK = true, gErr = "";
 const noCol = new Set();   /* Supabase에 아직 없는 칸 */
+/* 장소 미정: 투어·야경버스처럼 예약해야 만나는 곳을 아는 일정 (gplace 칸에 "tbd"로 표시) */
+const isTbd = p => p && p.gplace==="tbd" && p.lat==null;
 const gCols = () => !noCol.has("photo");
-const APP_VER = "12.26-2";
+const APP_VER = "12.27-6";
 /* 사진 주소: 서버가 돌려준 키 없는 주소만 써요 */
 const photoUrl = (u) => u && /^https:\/\//.test(u) ? u : "";
 /* 구글 검색은 Supabase 서버 함수(places)를 거쳐요. 구글 키는 서버에만 있어요 */
@@ -1114,7 +1158,7 @@ async function savePick(id){
   const [lat,lng] = pickLL; const a = areaOf(lat,lng);
   const p = places.find(x=>x.id===id);
   closeSheet();
-  await updatePlace(id, {lat, lng, ...(p && (p.area==="기타"||!p.area) ? {area:a} : {})});
+  await updatePlace(id, {lat, lng, ...(p && (p.area==="기타"||p.area==="장소 미정"||!p.area) ? {area:a} : {}), ...(p && p.gplace==="tbd" ? {gplace:null} : {})});
   toast("위치를 저장했어요");
 }
 
@@ -1390,15 +1434,35 @@ const pricePlace = p => (+p.price_hkd>0) ? won(p.price_hkd) : (p.rec_id ? "무�
 /* ===== 지도 (화면을 다시 그려도 지도는 유지) ===== */
 const mapEl = document.createElement("div"); mapEl.id = "map";
 let map=null, layer=null;
+let tileOk = 0, tileBad = 0, tileAlt = false, tileLayer = null;
+function mapMsg(t){
+  const box = mapEl.closest(".vmap") || $("mapSlot"); if(!box) return;
+  let m = box.querySelector(".map-msg");
+  if(!t){ if(m) m.remove(); return; }
+  if(!m){ m = document.createElement("div"); m.className = "map-msg"; box.appendChild(m); }
+  m.textContent = t;
+}
+function addTiles(alt){
+  if(tileLayer) map.removeLayer(tileLayer);
+  tileOk = 0; tileBad = 0;
+  const url = alt ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png" : `https://{s}.basemap.cartocdn.com/${NEON?"dark_all":"light_all"}/{z}/{x}/{y}{r}.png`;
+  tileLayer = L.tileLayer(url,{maxZoom:19,attribution: alt ? "© OpenStreetMap" : "© OpenStreetMap © CARTO"}).addTo(map);
+  tileLayer.on("tileload", ()=>{ tileOk++; if(tileOk===1) mapMsg(""); });
+  tileLayer.on("tileerror", ()=>{ tileBad++;
+    if(!tileOk && tileBad>=3){ if(!tileAlt){ tileAlt = true; addTiles(true); } else mapMsg("바탕 지도를 못 불러왔어요. 인터넷 연결이나 콘텐츠 차단 앱을 확인해 주세요. 핀과 순서는 그대로 보여요."); } });
+  tileLayer.bringToBack();
+}
 function updateMap(){
   const slot = $("mapSlot");
-  if(!slot || !window.L) return;
+  if(!slot) return;
+  if(!window.L){ slot.innerHTML = `<div class="map-msg" style="position:static;margin:60px 12px 0">지도 도구를 못 불러왔어요. 새로고침하거나 인터넷 연결을 확인해 주세요.</div>`; return; }
   slot.appendChild(mapEl);
   if(!map){
     map = L.map(mapEl,{zoomControl:false, attributionControl:true}).setView([22.30,114.17],12);
-    L.tileLayer(`https://{s}.basemap.cartocdn.com/${NEON?"dark_all":"light_all"}/{z}/{x}/{y}{r}.png`,{maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+    addTiles(false);
     layer = L.layerGroup().addTo(map);
   }
+  if(tileAlt && !tileOk && tileBad>=3) mapMsg("바탕 지도를 못 불러왔어요. 인터넷 연결이나 콘텐츠 차단 앱을 확인해 주세요. 핀과 순서는 그대로 보여요.");
   layer.clearLayers();
   const color = HKT ? "#16503a" : DAY_COLORS.at(planDay%7), list = dayList(planDay), pts = [];
   list.forEach((p,i)=>{
@@ -1409,7 +1473,8 @@ function updateMap(){
       .bindPopup(`<b>${esc(p.name)}</b>`).addTo(layer);
   });
   if(pts.length>1){ if(NEON) L.polyline(pts,{color,weight:10,opacity:.18}).addTo(layer); L.polyline(pts,{color,weight:NEON?2.5:3,opacity:NEON?.95:(HKT?.4:.55)}).addTo(layer); }
-  setTimeout(()=>{ map.invalidateSize(); if(pts.length) map.fitBounds(pts,{padding:[36,36],maxZoom:15}); else map.setView([22.30,114.17],12); },60);
+  const fit = () => { map.invalidateSize(); if(pts.length) map.fitBounds(pts,{padding:[36,36],maxZoom:15}); else map.setView([22.30,114.17],12); };
+  requestAnimationFrame(fit); setTimeout(fit, 120); setTimeout(()=>map.invalidateSize(), 600);
 }
 
 /* ===== 확인창·알림 (브라우저 팝업 대신) ===== */
@@ -1709,7 +1774,7 @@ function recPhFail(id, el){
 let recGoal = "all";
 function vPlaceRow(p, right){
   const pic = photoUrl(p.photo,160);
-  return `<button class="vrow" style="min-height:64px" onclick="openSheet(()=>placeSheet('${p.id}'))">${pic?`<img class="vthumb" src="${pic}" alt="" loading="lazy">`:`<span class="vibox">${(GOAL_ICON[p.goal]||["·"])[0]}</span>`}<span class="tx"><span class="t1">${esc(p.name)}</span><span class="t2">${metaLine(p,false)}${p.lat==null?` · <span style="color:var(--vr)">위치 없음</span>`:""}</span></span>${right}</button>`;
+  return `<button class="vrow" style="min-height:64px" onclick="openSheet(()=>placeSheet('${p.id}'))">${pic?`<img class="vthumb" src="${pic}" alt="" loading="lazy">`:`<span class="vibox">${(GOAL_ICON[p.goal]||["·"])[0]}</span>`}<span class="tx"><span class="t1">${esc(p.name)}</span><span class="t2">${metaLine(p,false)}${isTbd(p)?` · <span style="color:#7f5427">만나는 곳 미정</span>`:p.lat==null?` · <span style="color:var(--vr)">위치 없음</span>`:""}</span></span>${right}</button>`;
 }
 function voteCard(p, total, idx=0){
   const n = nDays(), ov = p[voteKey(other(me))], pic = photoUrl(p.photo);
@@ -1799,7 +1864,7 @@ function viewPlan(){
   const counts = {"맛집":0,"카페":0,"관광지":0}; list.forEach(p=>{ const c = catOf(p); if(c in counts) counts[c]++; });
   if(planCat!=="전체" && !counts[planCat]) planCat = "전체";
   const dim = p => planCat!=="전체" && catOf(p)!==planCat;
-  const noLoc = list.filter(p=>p.lat==null);
+  const noLoc = list.filter(p=>p.lat==null && !isTbd(p));
   let html = `<div class="v">${vHead("일정","더 스마트한 여행 동선",IMG_PLAN,"지도 일러스트")}<div class="vflow"><div class="vgrp">
     <div class="vdays">${Array.from({length:n},(_,k)=>`<button class="vday ${k===d?"on":""}" onclick="setPlanDay(${k})"><b>${k+1}일차</b>${settings.start_date?`<span>${dayDot(k)}</span>`:""}</button>`).join("")}</div>
     <div class="vgrp12">
@@ -1822,7 +1887,7 @@ function viewPlan(){
       if(x.idle>=20) html += `<div class="mv free ${planCat!=="전체"?"dim":""}">자유 시간 ${dur(x.idle)}</div>`;
       const c = catOf(x.p);
       const busy = dayKey(d)==="12-31" && x.arrive>=1080 && ["침사추이","센트럴"].includes(x.p.area);
-      html += `<button class="st ${dim(x.p)?"dim":""}" onclick="openSheet(()=>stopSheet('${x.p.id}'))"><span class="tm">${hm(x.arrive)}</span><span class="no">${i+1}</span><span class="tx"><span class="nm"><b>${esc(x.p.name)}</b><span class="vtag ${CAT_TAG[c]}">${c}</span></span><span class="sb">${esc(x.p.area||"")}${x.wait?` · 대기 ${x.wait}분`:""} · ${dur(x.stay)}${busy?` · <span style="color:#b2291f;font-weight:600">혼잡 예상</span>`:""}</span></span></button>`;
+      html += `<button class="st ${dim(x.p)?"dim":""}" onclick="openSheet(()=>stopSheet('${x.p.id}'))"><span class="tm">${hm(x.arrive)}</span><span class="no">${i+1}</span><span class="tx"><span class="nm"><b>${esc(x.p.name)}</b><span class="vtag ${CAT_TAG[c]}">${c}</span></span><span class="sb">${isTbd(x.p)?`<span style="color:#7f5427;font-weight:600">만나는 곳 미정</span> · 예약하면 확인`:esc(x.p.area||"")}${x.wait?` · 대기 ${x.wait}분`:""} · ${dur(x.stay)}${busy?` · <span style="color:#b2291f;font-weight:600">혼잡 예상</span>`:""}</span></span></button>`;
     });
     const cost = list.reduce((s,p)=>s+(+p.price_hkd||0),0);
     html += `</div><div class="vnote" style="margin-top:20px;display:flex;justify-content:space-between"><span>${hm(tl.at(0).arrive)} – ${hm(tl.at(-1).leave)}</span><span>1인 ${priceText(cost)}</span></div>`;
@@ -1951,25 +2016,32 @@ function placeSheet(id){
   ${split&&!p.alt_checked?`<button class="item" onclick="closeSheet();proposeAlts('${p.id}')"><span class="ic" style="background:var(--tram-soft);color:var(--tram)">✦</span><span class="tx"><div class="t1">비서에게 대안 받기</div><div class="t2">${mv&&ov&&mv!==ov?"의견이 갈렸어요":"대기가 길어요"} · 근처 비슷한 곳 2~3개를 투표에 올려요</div></span><span class="chev"></span></button>`:""}
   <a class="item" style="text-decoration:none;color:inherit" href="${gmapUrl(p)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">구글맵에서 정보 보기</div><div class="t2">사진, 리뷰, 영업시간</div></span><span class="chev"></span></a>
   ${p.link&&p.link.startsWith("https://")?`<a class="item" style="text-decoration:none;color:inherit" href="${esc(p.link)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">올린 링크 열기</div></span><span class="chev"></span></a>`:""}
-  <button class="item" onclick="pickLocation('${p.id}')"><span class="tx"><div class="t1">${p.lat!=null?"지도에서 위치 고치기":"지도에서 위치 정하기"}</div>${p.lat==null?`<div class="t2" style="color:var(--red)">아직 위치가 없어서 동선에 안 들어가요</div>`:""}</span><span class="chev"></span></button>
+  <button class="item" onclick="pickLocation('${p.id}')"><span class="tx"><div class="t1">${p.lat!=null?"지도에서 위치 고치기":isTbd(p)?"만나는 곳 정해지면 지도에서 찍기":"지도에서 위치 정하기"}</div>${isTbd(p)?`<div class="t2">찍으면 동선과 이동 시간이 다시 계산돼요</div>`:p.lat==null?`<div class="t2" style="color:var(--red)">아직 위치가 없어서 동선에 안 들어가요</div>`:""}</span><span class="chev"></span></button>
+  ${p.lat==null&&!isTbd(p)?`<button class="item" onclick="updatePlace('${p.id}',{gplace:'tbd'});toast('만나는 곳 미정으로 표시했어요')"><span class="tx"><div class="t1">만나는 곳 미정으로 두기</div><div class="t2">투어·야경버스처럼 예약해야 장소를 아는 일정</div></span><span class="chev"></span></button>`:""}
   <button class="item" onclick="closeSheet();deletePlace('${p.id}')"><span class="tx"><div class="t1" style="color:var(--red)">후보에서 삭제</div></span></button>`;
 }
 function addRec(id){ addPlace(recRow(RECS.find(x=>x.id===id), {[voteKey(me)]:"like"})); }
 let addDay = null;
-const addDayChips = () => `<button type="button" class="chip ${addDay==null?"on":""}" onclick="pickAddDay(null)">나중에</button>${Array.from({length:settings.days||1},(_,k)=>`<button type="button" class="chip ${addDay===k?"on":""}" onclick="pickAddDay(${k})">${k+1}일차</button>`).join("")}`;
+const addDayChips = () => `<button type="button" class="vchip ${addDay==null?"on":""}" onclick="pickAddDay(null)">나중에</button>${Array.from({length:settings.days||1},(_,k)=>`<button type="button" class="vchip ${addDay===k?"on":""}" onclick="pickAddDay(${k})">${k+1}일차</button>`).join("")}`;
 function pickAddDay(d){ addDay = d; const el = $("fDays"); if(el) el.innerHTML = addDayChips(); }
 function addSheet(){
   addDay = tab==="plan" ? planDay : null;
-  return `<h3>가고 싶은 곳을<br>검색해 보세요</h3><p class="sub">이름을 치고 검색하면 후보가 나와요. 맞는 곳을 눌러 등록하세요. <span style="opacity:.5">v${APP_VER}</span></p>
-  <form onsubmit="event.preventDefault();searchPlaces()" style="display:flex;gap:8px;padding:8px 24px">
-    <input id="fName" placeholder="예: Urban Kitchen, 팀호완" style="flex:1;min-width:0;font-size:17px;padding:15px 16px;border:0;border-radius:12px;background:var(--gray);color:var(--ink);outline:none" enterkeyhint="search">
-    <button class="mini" type="submit" style="flex:none;padding:0 18px;font-size:15px">검색</button>
+  return `<div class="vsheet vaddsh"><div class="vsheet-h"><b>장소 추가</b></div>
+  <form class="vaddq" onsubmit="event.preventDefault();searchPlaces()">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#55594f" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+    <input id="fName" placeholder="가고 싶은 곳 이름" enterkeyhint="search" autocomplete="off">
+    <button type="submit">검색</button>
   </form>
-  <div class="note" style="padding:12px 24px 0">등록하면서 일정에 넣기</div>
-  <div class="chips" id="fDays">${addDayChips()}</div>
   <div id="candBox"></div>
-  <div class="field"><label>참고 링크 (인스타, 블로그 등, 선택)</label><input id="fLink" placeholder="https://"></div>
-  <button class="more" onclick="this.style.display='none';$('fMore').style.display='block'">＋ 자세히 적기 (선택)</button>
+  <div class="valt">
+    <button type="button" onclick="registerPlace(-1)"><i class="g"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i><b>지도에 찍기</b><small>검색에 없을 때</small></button>
+    <button type="button" onclick="registerPlace(-3)"><i class="r"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></i><b>장소 미정</b><small>투어·야경버스</small></button>
+  </div>
+  <div class="vadd-lb">언제 갈까요</div>
+  <div class="vchips" id="fDays">${addDayChips()}</div>
+  <div class="vadd-lb">링크 <span>선택</span></div>
+  <label class="vlink"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8577" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><input id="fLink" placeholder="인스타·블로그 주소" inputmode="url" autocomplete="off"></label>
+  <button class="vadd-more" onclick="this.style.display='none';$('fMore').style.display='block'">＋ 자세히 적기</button>
   <div id="fMore" style="display:none">
     <div class="grid2">
       <div class="field" style="padding-right:6px"><label>목표</label><select id="fGoal">${GOALS.map(g=>`<option>${g}</option>`).join("")}</select></div>
@@ -1981,7 +2053,8 @@ function addSheet(){
     </div>
     <div class="field"><label>메모</label><input id="fMemo"></div>
     <button class="toggle-row" onclick="const c=$('fReserve');c.checked=!c.checked;this.querySelector('.sw').classList.toggle('on',c.checked)"><span>예약이 필요한 곳</span><span class="sw"></span><input type="checkbox" id="fReserve" hidden></button>
-  </div>`;
+  </div>
+  <div class="vver">v${APP_VER}</div></div>`;
 }
 /* 검색 후보: 추천 목록 + ArcGIS + OpenStreetMap, 홍콩·마카오 범위 안만 */
 let cands = [];
@@ -2018,23 +2091,17 @@ async function searchPlaces(){
   if(name.startsWith("https://")){ if(!$("fLink").value) $("fLink").value = name; name = nameFromLink(name) || ""; $("fName").value = name; }
   if(!name){ toast("장소 이름을 적어주세요"); return; }
   const box = $("candBox");
-  box.innerHTML = `<div class="note" style="padding:12px 24px">찾는 중이에요…</div>`;
+  box.innerHTML = `<div class="vempty">찾는 중이에요…</div>`;
   cands = await findCandidates(name);
   if(!$("candBox")) return;
   const gq = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(name + " Hong Kong");
-  const gNote = gErr ? `<div class="note" style="padding:8px 24px 0;color:var(--red)">구글 검색이 안 됐어요: ${esc(gErr)}</div>` : "";
-  box.innerHTML = gNote + (cands.length ? `<div class="note" style="padding:8px 24px 0">후보 ${cands.length}곳 · 맞는 곳을 누르세요</div>` + cands.map((c,i)=>`
-    <div class="item" style="align-items:flex-start;padding-top:12px;padding-bottom:12px">
-      ${photoUrl(c.photo,160) ? `<img class="thumb" src="${photoUrl(c.photo,160)}" alt="" loading="lazy" style="width:56px;height:56px">` : `<span class="ic" style="background:var(--blue-soft);color:var(--blue);font-size:14px">${i+1}</span>`}
-      <span class="tx"><div class="t1" style="white-space:normal">${esc(c.title)}</div><div class="t2" style="white-space:normal">${metaLine({lat:c.lat,lng:c.lng,area:c.rec?c.rec.area:areaOf(c.lat,c.lng),kind:c.kind,goal:c.rec&&c.rec.goal}, false)}</div><div class="t2" style="white-space:normal;font-size:12px">${esc(c.addr||"")}</div>
-        <a href="${c.gplace ? gmapUrl({name:c.title, gplace:c.gplace}) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.title)}%20${c.lat},${c.lng}`}" target="_blank" rel="noopener" style="font-size:13px;font-weight:600;color:var(--blue);text-decoration:none">구글맵에서 확인 ↗</a></span>
-      <button class="mini" style="flex:none" onclick="registerPlace(${i})">이곳 등록</button>
-    </div>`).join("") : `<div class="note" style="padding:12px 24px">"${esc(name)}"을(를) 찾지 못했어요. 작은 가게는 검색에 안 나올 때가 많아요.</div>`)
-  + `<div style="padding:4px 24px 8px;display:flex;flex-direction:column;gap:4px">
-      <a href="${gq}" target="_blank" rel="noopener" style="font-size:14px;font-weight:600;color:var(--blue);text-decoration:none;padding:6px 0">구글맵에서 "${esc(name)}" 검색해 보기 ↗</a>
-      <button class="more" style="margin:0;padding:6px 0;text-align:left" onclick="registerPlace(-1)">목록에 없어요 · 지도에서 직접 찍기</button>
-      <button class="more" style="margin:0;padding:6px 0;text-align:left" onclick="registerPlace(-2)">위치 없이 이름만 등록</button>
-    </div>`;
+  const gNote = gErr ? `<div class="vempty" style="color:var(--vr)">구글 검색이 안 됐어요: ${esc(gErr)}</div>` : "";
+  box.innerHTML = gNote + (cands.length ? `<div class="vadd-lb">검색 결과 <span>${cands.length}곳</span></div><div class="vlist vres">` + cands.map((c,i)=>`
+    <div class="vres-r">
+      ${photoUrl(c.photo,160) ? `<img src="${photoUrl(c.photo,160)}" alt="" loading="lazy">` : `<span class="n">${i+1}</span>`}
+      <span class="tx"><b>${esc(c.title)}</b><small>${esc(c.rec?c.rec.area:areaOf(c.lat,c.lng))} · <a href="${c.gplace ? gmapUrl({name:c.title, gplace:c.gplace}) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.title)}%20${c.lat},${c.lng}`}" target="_blank" rel="noopener">지도 보기</a></small></span>
+      <button onclick="registerPlace(${i})">담기</button>
+    </div>`).join("") + `</div>` : `<div class="vempty">검색 결과가 없어요 · <a href="${gq}" target="_blank" rel="noopener">구글맵에서 찾기</a></div>`);
 }
 async function registerPlace(i){
   const name = $("fName").value.trim();
@@ -2053,12 +2120,13 @@ async function registerPlace(i){
   const toDay = addDay; if(toDay!=null){ row.day = toDay; row.ord = 99; row.day_by = me; }
   if(c && c.kind && !c.rec){ row.kind = c.kind; if(!$("fMore") || $("fMore").style.display==="none") row.goal = c.goal; }
   row.area = areaSel!=="auto" ? areaSel : (c && c.rec ? c.rec.area : c ? areaOf(c.lat,c.lng) : (row.area||"기타"));
+  if(i===-3){ row.gplace = "tbd"; row.photo = "-"; row.kind = "투어"; if(!$("fMore") || $("fMore").style.display==="none"){ row.goal = "체험·명소"; row.stay_min = 120; } if(row.area==="기타") row.area = "장소 미정"; }
   closeSheet();
   await addPlace(row);
   if(toDay!=null) await tidyDay(toDay);
   const added = places.slice().reverse().find(x=>x.name===row.name);
   if(i===-1 && added) pickLocation(added.id);
-  else toast(toDay!=null ? `등록하고 ${toDay+1}일차 일정에 넣었어요` : c ? "등록했어요 · 일정 탭에서 날짜를 정할 수 있어요" : "이름만 등록했어요. 나중에 위치를 정할 수 있어요");
+  else toast(i===-3 ? `장소 미정으로 등록했어요${toDay!=null?` · ${toDay+1}일차`:""}` : toDay!=null ? `등록하고 ${toDay+1}일차 일정에 넣었어요` : c ? "등록했어요 · 일정 탭에서 날짜를 정할 수 있어요" : "이름만 등록했어요. 나중에 위치를 정할 수 있어요");
 }
 /* ===== 일정 ===== */
 async function placeOnDay(id, d){ await updatePlace(id,{day:d, ord:99}); await tidyDay(d); }
@@ -2077,7 +2145,7 @@ function stopSheet(id){
   <div class="chips">${Array.from({length:n},(_,k)=>`<button class="chip ${k===p.day?"on":""}" onclick="placeOnDay('${p.id}',${k})">${k+1}일차</button>`).join("")}</div>
   <button class="item" ${i===0?"disabled style='opacity:.35'":""} onclick="moveStop('${p.id}',-1)"><span class="tx"><div class="t1">순서 앞으로</div></span></button>
   <button class="item" ${i===list.length-1?"disabled style='opacity:.35'":""} onclick="moveStop('${p.id}',1)"><span class="tx"><div class="t1">순서 뒤로</div></span></button>
-  <button class="item" onclick="pickLocation('${p.id}')"><span class="tx"><div class="t1">${p.lat!=null?"지도에서 위치 고치기":"지도에서 위치 정하기"}</div></span><span class="chev"></span></button>
+  <button class="item" onclick="pickLocation('${p.id}')"><span class="tx"><div class="t1">${p.lat!=null?"지도에서 위치 고치기":isTbd(p)?"만나는 곳 정해지면 지도에서 찍기":"지도에서 위치 정하기"}</div>${isTbd(p)?`<div class="t2">찍으면 동선과 이동 시간이 다시 계산돼요</div>`:""}</span><span class="chev"></span></button>
   <button class="item" onclick="openSheet(()=>timeSheet('${p.id}'),false)"><span class="tx"><div class="t1">머무는 시간 바꾸기</div><div class="t2">지금 ${x.wait?`대기 ${x.wait}분 · `:""}${dur(x.stay)}</div></span><span class="chev"></span></button>
   <a class="item" style="text-decoration:none;color:inherit" href="${gmapUrl(p)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">구글맵에서 정보 보기</div><div class="t2">사진, 리뷰, 영업시간</div></span><span class="chev"></span></a>
   <a class="item" style="text-decoration:none;color:inherit" href="https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=transit" target="_blank" rel="noopener"><span class="tx"><div class="t1">구글맵 길찾기</div></span><span class="chev"></span></a>
