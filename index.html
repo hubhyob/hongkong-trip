@@ -205,6 +205,26 @@
   .vdot.warn{border:0;background:var(--vr)}
   .vdish.ate .t1{color:var(--vm);text-decoration:line-through}
   .dtag{color:var(--vg);font-weight:600}
+  .vtl .tm.fx{color:var(--vr)}
+  .vtl .tm i{display:block;font-family:Pretendard,sans-serif;font-style:normal;font-size:10.5px;font-weight:700;line-height:13px;letter-spacing:0;color:var(--vr)}
+  .vtime{padding:6px 16px 16px;border-radius:16px;background:var(--vc);border:1px solid #e6dfcd}
+  .vt-r{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding-top:10px}
+  .vt-r .lb{font-size:14.5px;font-weight:700;color:var(--vt)}
+  .seg{display:flex;padding:3px;border-radius:12px;background:#ece5d5}
+  .seg button{height:34px;padding:0 12px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--vm)}
+  .seg button.on{background:#fff;color:var(--vg);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .vt-in{height:46px;min-width:150px;padding:0 14px;border-radius:12px;border:1.5px solid var(--vg);background:#fff;font:inherit;font-family:Oswald,Pretendard,sans-serif;font-size:20px;color:var(--vg);text-align:center}
+  .vt-note{margin-top:6px;font-size:12.5px;color:var(--vm)}
+  .vt-warn{margin-top:8px;padding:10px 12px;border-radius:10px;background:#f6e3dc;color:#8e2418;font-size:13px;line-height:19px}
+  .step{display:flex;align-items:center;gap:4px}
+  .step button{width:38px;height:38px;border-radius:50%;border:1.5px solid #d8cfb7;background:#fff;font-size:19px;font-weight:500;color:var(--vt);line-height:1}
+  .step button:active{background:#efe9db}
+  .step b{min-width:84px;text-align:center;font-size:15px;font-weight:700}
+  .vt-sum{margin-top:14px;padding-top:12px;border-top:1px solid #e6dfcd;font-family:Oswald,Pretendard,sans-serif;font-size:16px;color:var(--vg);text-align:center}
+  .vord{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .vord button{height:46px;border-radius:14px;background:var(--vc);border:1px solid #e6dfcd;font-size:14.5px;font-weight:700;color:var(--vt)}
+  .vord button:disabled{opacity:.35}
+  .vstop + .pnote{margin-top:4px}
   .vres-r button.on{background:var(--vg);color:#faf5ea}
   .vres-r .vunlink{display:inline-block;height:auto;margin-top:4px;padding:0;border:0;border-radius:0;font-size:12px;font-weight:600;color:var(--vr);background:none}
   .vres-r .vunlink:active{background:none;color:var(--vr);opacity:.6}
@@ -851,12 +871,14 @@ function timeline(list){
     const lg = i>0 ? leg(list.at(i-1), p) : null;
     if(lg) t += lg.min;
     const b = bestOf(p);
-    let idle = 0;
+    let idle = 0, late = 0;
+    const fx = p.fix_time && /^\d{1,2}:\d{2}$/.test(p.fix_time) ? toMin(p.fix_time) : null;
+    if(fx!=null){ if(t < fx){ idle = fx - t; t = fx; } else if(t > fx) late = t - fx; }
     // 해 질 녘·저녁 장소에 너무 일찍 도착하면 자유 시간으로 맞춰줌
-    if(b.rank>=3 && t < b.from){ idle = b.from - t; t = b.from; }
+    else if(b.rank>=3 && t < b.from){ idle = b.from - t; t = b.from; }
     const arrive = t, wait = p.wait_min||0, stay = p.stay_min||60;
     t += wait + stay;
-    return {p, lg, arrive, wait, stay, leave:t, idle};
+    return {p, lg, arrive, wait, stay, leave:t, idle, fixed: fx!=null, late};
   });
 }
 
@@ -1017,7 +1039,7 @@ async function saveSettings(patch){
   const {error} = await sb.from("settings").update(patch).eq("id",1);
   if(error) toast("저장 실패: " + error.message);
 }
-function colErr(e){ const m = e && /'(\w+)' column/.exec(e.message||""); if(m && ["photo","gplace","kind","day_by","move_note","tip","dish"].includes(m[1])){ noCol.add(m[1]); return true; } return false; }
+function colErr(e){ const m = e && /'(\w+)' column/.exec(e.message||""); if(m && ["photo","gplace","kind","day_by","move_note","tip","dish","fix_time"].includes(m[1])){ noCol.add(m[1]); return true; } return false; }
 function noG(o){ const c = {...o}; noCol.forEach(k=>delete c[k]); return c; }
 async function updatePlace(id, patch, quiet){
   const pl = places.find(x=>x.id===id);
@@ -1252,7 +1274,7 @@ async function pickDish(id, i){
 }
 const isTbd = p => p && p.gplace==="tbd" && p.lat==null;
 const gCols = () => !noCol.has("photo");
-const APP_VER = "12.27-15";
+const APP_VER = "12.28-1";
 /* 사진 주소: 서버가 돌려준 키 없는 주소만 써요 */
 const photoUrl = (u) => u && /^https:\/\//.test(u) ? u : "";
 /* 구글 검색은 Supabase 서버 함수(places)를 거쳐요. 구글 키는 서버에만 있어요 */
@@ -2148,7 +2170,7 @@ function viewPlan(){
   html += `</div></div>`;
   html += movesBox();
   const right = ok.length ? `<button class="r" style="color:var(--vr);font-weight:600" onclick="autoPlan()">✦ 비서에게 맡기기</button>` : `<span class="r">${list.length}곳</span>`;
-  html += `<section>${vSec(`${d+1}일차 일정`, right)}`;
+  html += `<section>${vSec(`${d+1}일차 일정`, right, list.length ? "장소를 누르면 시간과 순서를 바꿀 수 있어요" : "")}`;
   if(!list.length){
     html += `<div class="vcard" style="padding:28px 16px;text-align:center;font-size:14px;color:var(--vm);line-height:1.6">${d+1}일차는 아직 비어 있어요${ok.length?"<br>비서에게 맡기면 알아서 채워드려요":"<br>먼저 장소 탭에서 가고 싶은 곳을 담아 주세요"}</div>`;
   } else {
@@ -2159,7 +2181,7 @@ function viewPlan(){
       if(x.idle>=20) html += `<div class="mv free ${planCat!=="전체"?"dim":""}">자유 시간 ${dur(x.idle)}</div>`;
       const c = catOf(x.p);
       const busy = dayKey(d)==="12-31" && x.arrive>=1080 && ["침사추이","센트럴"].includes(x.p.area);
-      html += `<button class="st ${dim(x.p)?"dim":""}" onclick="openSheet(()=>stopSheet('${x.p.id}'))"><span class="tm">${hm(x.arrive)}</span><span class="no">${i+1}</span><span class="tx"><span class="nm"><b>${esc(x.p.name)}</b>${hasNote(x.p)?NOTE_I:""}<span class="vtag ${CAT_TAG[c]}">${c}</span></span><span class="sb">${x.p.dish?`<span class="dtag">${esc(x.p.dish)}</span> · `:""}${isTbd(x.p)?`<span style="color:#7f5427;font-weight:600">만나는 곳 미정</span> · 예약하면 확인`:esc(x.p.area||"")}${x.wait?` · 대기 ${x.wait}분`:""} · ${dur(x.stay)}${busy?` · <span style="color:#b2291f;font-weight:600">혼잡 예상</span>`:""}</span></span></button>`;
+      html += `<button class="st ${dim(x.p)?"dim":""}" onclick="openSheet(()=>stopSheet('${x.p.id}'))"><span class="tm ${x.fixed?"fx":""}">${hm(x.arrive)}${x.fixed?`<i>${x.late?"늦음":"고정"}</i>`:""}</span><span class="no">${i+1}</span><span class="tx"><span class="nm"><b>${esc(x.p.name)}</b>${hasNote(x.p)?NOTE_I:""}<span class="vtag ${CAT_TAG[c]}">${c}</span></span><span class="sb">${x.p.dish?`<span class="dtag">${esc(x.p.dish)}</span> · `:""}${isTbd(x.p)?`<span style="color:#7f5427;font-weight:600">만나는 곳 미정</span> · 예약하면 확인`:esc(x.p.area||"")}${x.wait?` · 대기 ${x.wait}분`:""} · ${dur(x.stay)}${busy?` · <span style="color:#b2291f;font-weight:600">혼잡 예상</span>`:""}${x.late?`<span style="display:block;color:#b2291f;font-weight:600">앞 일정 때문에 ${dur(x.late)} 늦어요 (${x.p.fix_time} 예정)</span>`:""}</span></span></button>`;
     });
     const cost = list.reduce((s,p)=>s+(+p.price_hkd||0),0);
     html += `</div><div class="vnote" style="margin-top:20px;display:flex;justify-content:space-between"><span>${hm(tl.at(0).arrive)} – ${hm(tl.at(-1).leave)}</span><span>1인 ${priceText(cost)}</span></div>`;
@@ -2427,18 +2449,40 @@ function stopSheet(id){
   const p = places.find(x=>x.id===id); if(!p||p.day==null) return `<div class="empty">일정에서 빠진 장소예요</div><div class="actions"><button class="btn gray" onclick="closeSheet()">닫기</button></div>`;
   const list = dayList(p.day), i = list.indexOf(p), x = timeline(list).at(i), n = settings.days||1;
   const dest = p.lat!=null ? `${p.lat},${p.lng}` : encodeURIComponent(p.name+" Hong Kong");
-  return `<h3>${esc(p.name)}</h3><p class="sub">${p.day+1}일차 ${i+1}번째 · ${hm(x.arrive)} 도착 · ${hm(x.leave)} 출발</p>
-  <div class="chips">${Array.from({length:n},(_,k)=>`<button class="chip ${k===p.day?"on":""}" onclick="placeOnDay('${p.id}',${k})">${k+1}일차</button>`).join("")}</div>
+  const STAY = [30,60,90,120,180];
+  return `<div class="vsheet vstop"><div class="vsheet-h"><b>${esc(p.name)}</b><span>${p.day+1}일차 · ${i+1}번째</span></div>
+  <div class="vtime">
+    <div class="vt-r"><span class="lb">도착</span>
+      <span class="seg"><button class="${p.fix_time?"":"on"}" onclick="setFix('${p.id}',null)">자동${p.fix_time?"":` ${hm(x.arrive)}`}</button><button class="${p.fix_time?"on":""}" onclick="setFix('${p.id}','${p.fix_time||hm(x.arrive)}')">직접 정하기</button></span></div>
+    ${p.fix_time?`<div class="vt-r"><span class="lb"></span><input type="time" class="vt-in" step="300" value="${p.fix_time.padStart(5,"0")}" onchange="setFix('${p.id}',this.value)"></div>
+      ${x.late?`<div class="vt-warn">앞 일정이 길어서 ${dur(x.late)} 늦게 도착해요. 앞 장소 머무는 시간을 줄이거나 순서를 바꿔 보세요.</div>`:x.idle>=20?`<div class="vt-note">앞 일정이 끝나고 ${dur(x.idle)} 비어요</div>`:""}`
+      :`<div class="vt-note">앞 일정이 끝나는 시간과 이동 시간으로 계산해요</div>`}
+    <div class="vt-r"><span class="lb">머무는 시간</span><span class="step"><button onclick="stepStay('${p.id}',-30)" aria-label="30분 줄이기">−</button><b>${dur(x.stay)}</b><button onclick="stepStay('${p.id}',30)" aria-label="30분 늘리기">＋</button></span></div>
+    <div class="vchips vwrap" style="margin-top:8px">${STAY.map(m=>`<button class="vchip ${x.stay===m?"on":""}" onclick="setStay('${p.id}',${m})">${dur(m)}</button>`).join("")}</div>
+    <div class="vt-r"><span class="lb">줄 서는 시간</span><span class="step"><button onclick="stepWait('${p.id}',-10)" aria-label="10분 줄이기">−</button><b>${x.wait?`${x.wait}분`:"없음"}</b><button onclick="stepWait('${p.id}',10)" aria-label="10분 늘리기">＋</button></span></div>
+    <div class="vt-sum">${hm(x.arrive)} 도착 → ${hm(x.leave)} 출발</div>
+  </div>
+  <div class="vadd-lb">순서</div>
+  <div class="vord"><button ${i===0?"disabled":""} onclick="moveStop('${p.id}',-1).then(()=>drawSheet(false))">↑ 앞으로</button><button ${i===list.length-1?"disabled":""} onclick="moveStop('${p.id}',1).then(()=>drawSheet(false))">↓ 뒤로</button></div>
+  <div class="vadd-lb">날짜</div>
+  <div class="vchips">${Array.from({length:n},(_,k)=>`<button class="vchip ${k===p.day?"on":""}" onclick="placeOnDay('${p.id}',${k})">${k+1}일차</button>`).join("")}</div>
+  </div>
   ${noteBlock(p,"stop")}
-  <button class="item" ${i===0?"disabled style='opacity:.35'":""} onclick="moveStop('${p.id}',-1)"><span class="tx"><div class="t1">순서 앞으로</div></span></button>
-  <button class="item" ${i===list.length-1?"disabled style='opacity:.35'":""} onclick="moveStop('${p.id}',1)"><span class="tx"><div class="t1">순서 뒤로</div></span></button>
   <button class="item" onclick="pickLocation('${p.id}')"><span class="tx"><div class="t1">${p.lat!=null?"지도에서 위치 고치기":isTbd(p)?"만나는 곳 정해지면 지도에서 찍기":"지도에서 위치 정하기"}</div>${isTbd(p)?`<div class="t2">찍으면 동선과 이동 시간이 다시 계산돼요</div>`:""}</span><span class="chev"></span></button>
-  <button class="item" onclick="openSheet(()=>timeSheet('${p.id}'),false)"><span class="tx"><div class="t1">머무는 시간 바꾸기</div><div class="t2">지금 ${x.wait?`대기 ${x.wait}분 · `:""}${dur(x.stay)}</div></span><span class="chev"></span></button>
   <a class="item" style="text-decoration:none;color:inherit" href="${gmapUrl(p)}" target="_blank" rel="noopener"><span class="tx"><div class="t1">구글맵에서 정보 보기</div><div class="t2">사진, 리뷰, 영업시간</div></span><span class="chev"></span></a>
   <a class="item" style="text-decoration:none;color:inherit" href="https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=transit" target="_blank" rel="noopener"><span class="tx"><div class="t1">구글맵 길찾기</div></span><span class="chev"></span></a>
   ${linkRow(p,"stop")}
   <button class="item" onclick="closeSheet();updatePlace('${p.id}',{day:null})"><span class="tx"><div class="t1" style="color:var(--red)">일정에서 빼기</div></span></button>`;
 }
+async function setFix(id, v){
+  if(v && !/^\d{1,2}:\d{2}$/.test(v)) return;
+  await updatePlace(id, {fix_time: v || null}, true);
+  if(v && noCol.has("fix_time")){ toast("시간을 저장할 칸이 아직 없어요. Supabase에 칸을 추가해 주세요"); }
+  drawSheet(false);
+}
+async function setStay(id, m){ await updatePlace(id, {stay_min: Math.max(10, Math.min(600, m))}, true); drawSheet(false); }
+async function stepStay(id, d){ const p = places.find(x=>x.id===id); if(p) await setStay(id, (p.stay_min||60) + d); }
+async function stepWait(id, d){ const p = places.find(x=>x.id===id); if(!p) return; await updatePlace(id, {wait_min: Math.max(0, Math.min(180, (p.wait_min||0) + d))}, true); drawSheet(false); }
 function timeSheet(id){
   const p = places.find(x=>x.id===id);
   return `<h3>${esc(p.name)}</h3><p class="sub">비서가 이 시간으로 다음 일정을 다시 계산해요</p>
